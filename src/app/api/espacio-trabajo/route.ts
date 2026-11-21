@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
 import { supabase } from '@/lib/supabase'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { toMin } from '@/lib/gaps'
+import { toMin, UNIR_TURNOS_HASTA_MIN } from '@/lib/gaps'
 import { getAusenciasOcupacion } from '@/lib/ausencias'
 
 export const dynamic = 'force-dynamic'
@@ -177,7 +177,8 @@ export async function GET(req: NextRequest) {
       }
     })
 
-  // Fusionar, por persona / día / equipo, los turnos que se pisan o se tocan en un solo
+  // Fusionar, por persona / día / equipo, los turnos que se pisan, se tocan o están separados
+  // solo por el corte de mediodía (ej. 09–14:30 y 15–20 => doble turno 09–20) en un solo
   // bloque. Una persona ocupa UNA sola mesa aunque tenga su horario base + un doble turno
   // aprobado que se solapan (ej. base 13–20 + aprobado 09–14:30 => un bloque 09–20). Si no
   // se fusionara, aparecería en dos carriles y el equipo figuraría en sobrecupo (9/8).
@@ -195,7 +196,7 @@ export async function GET(req: NextRequest) {
     let curFin = 0
     for (const t of ord) {
       const ini = toMin(t.inicio), fin = toMin(t.fin)
-      if (cur && ini <= curFin) {
+      if (cur && ini <= curFin + UNIR_TURNOS_HASTA_MIN) { // doble turno con corte de mediodía: un solo bloque
         if (fin > curFin) { curFin = fin; cur.fin = t.fin }
       } else {
         cur = { ...t }

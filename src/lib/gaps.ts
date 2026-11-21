@@ -173,9 +173,13 @@ function tramosConCupo(
 }
 
 // Huecos >= MIN_GAP_MINUTOS por carril, para un solo día de un solo equipo.
+// Turnos de una misma persona separados por un corte corto (el de mediodía, 14:30 a 15:00) se muestran y cuentan
+// como un solo bloque: es un doble turno en la misma mesa, no dos turnos sueltos.
+export const UNIR_TURNOS_HASTA_MIN = 30
+
 // Ocupación real de un día, igual que la vista de Ocupación del Espacio de trabajo: los turnos base más los
 // puestos aprobados, unidos por persona (una persona ocupa UNA sola mesa aunque su base y un puesto aprobado se
-// toquen o se pisen). Un puesto aprobado que ya quedó dentro del turno base de esa persona no suma nada.
+// toquen, se pisen o estén separados solo por el corte de mediodía). Un puesto aprobado que ya quedó dentro del turno base de esa persona no suma nada.
 // Así los huecos salen de la ocupación de verdad: antes los aprobados se descontaban del número de mesa
 // guardado al aprobarlos, y si las mesas se reacomodaban quedaba libre otra mesa que en realidad estaba ocupada.
 export function ocupacionDelDia(
@@ -192,7 +196,7 @@ export function ocupacionDelDia(
   for (const lista of porPersona.values()) {
     let cur: { usuario_id: string; inicio: string; fin: string } | null = null
     for (const t of [...lista].sort((a, b) => toMin(a.inicio) - toMin(b.inicio))) {
-      if (cur && toMin(t.inicio) <= toMin(cur.fin)) { if (toMin(t.fin) > toMin(cur.fin)) cur.fin = t.fin }
+      if (cur && toMin(t.inicio) <= toMin(cur.fin) + UNIR_TURNOS_HASTA_MIN) { if (toMin(t.fin) > toMin(cur.fin)) cur.fin = t.fin }
       else { cur = { usuario_id: t.usuario_id, inicio: t.inicio, fin: t.fin }; out.push(cur) }
     }
   }
