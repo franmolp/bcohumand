@@ -5,6 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { computeChip, getTeamType, DEFAULT_CONFIG, AsistenciaConfig } from '@/lib/asistencia'
 import { isRecepcion } from '@/lib/gaps'
 import { esCancelada } from '@/lib/citas'
+import { sumarPuestosAprobados, type BloqueBase, type PuestoAprobado } from '@/lib/base-con-puestos'
 
 export const maxDuration = 60
 
@@ -104,7 +105,7 @@ export async function POST(req: NextRequest) {
   // Cargar fuentes de datos en paralelo. Las CITAS salen SOLO del detalle de BCO Turnos
   // (fresha_citas_detalle, una fila por cita con su estado y franja). Ya NO se usa
   // primer_turno_dia (resumen viejo de Fresha, que incluía canceladas y quedó residual).
-  const [horariosRes, rawRes, solicitudesRes, citasDetalleRes] = await Promise.all([
+  const [horariosRes, rawRes, solicitudesRes, citasDetalleRes, puestosRes] = await Promise.all([
     paginate<{ usuario_id: string; fecha: string; inicio_base: string; fin_base: string; horas_base: number }>(
       'horarios_base', 'usuario_id, fecha, inicio_base, fin_base, horas_base',
       q => q.gte('fecha', fechaInicio).lte('fecha', fechaFinEfectiva)
@@ -123,6 +124,11 @@ export async function POST(req: NextRequest) {
       'fresha_citas_detalle', 'usuario_id, fecha, estado, franja_inicio',
       q => q.gte('fecha', fechaInicio).lte('fecha', fechaFinEfectiva)
     ),
+    // Puestos aprobados en Espacio de trabajo (ej. doble turno): también son horario de trabajo
+    paginate<PuestoAprobado>(
+      'solicitudes_puesto', 'usuario_id, fecha, hora_inicio, hora_fin',
+      q => q.eq('estado', 'approved').gte('fecha', fechaInicio).lte('fecha', fechaFinEfectiva)
+    ),
   ])
 
   // Construir mapas. horarios_base puede traer más de una fila el mismo día
@@ -134,8 +140,10 @@ export async function POST(req: NextRequest) {
   // fuera un solo turno continuo — en un día con horario partido puede no
   // marcar tarde/temprano correctamente dentro del hueco entre bloques.
   const horarioMap = new Map<string, { inicio: string; fin: string; horas: number }>()
+  const bloquesBase = new Map<string, BloqueBase[]>()
   for (const h of horariosRes.data ?? []) {
     const key = `${h.usuario_id}|${h.fecha}`
+    bloquesBase.set(key, [...(bloquesBase.get(key) ?? []), { inicio: h.inicio_base, fin: h.fin_base }])
     const existente = horarioMap.get(key)
     if (!existente) {
       horarioMap.set(key, { inicio: h.inicio_base, fin: h.fin_base, horas: h.horas_base ?? 0 })
@@ -147,6 +155,8 @@ export async function POST(req: NextRequest) {
       })
     }
   }
+
+  sumarPuestosAprobados(horarioMap, bloquesBase, puestosRes.data ?? [], () => ({ inicio: '', fin: '', horas: 0 }))
 
   const rawMap = new Map<string, string[]>()
   for (const r of rawRes.data ?? []) {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { sumarPuestosAprobados, type BloqueBase, type PuestoAprobado } from '@/lib/base-con-puestos'
 
 // Devuelve el horario base PROGRAMADO por día del mes (de horarios_base), para
 // mostrarlo en la ficha aunque no haya un registro de asistencia procesado ese
@@ -36,21 +37,35 @@ export async function GET(req: NextRequest) {
     query = query.eq('usuario_id', empleadoParam)
   }
 
-  const { data, error } = await query
+  // Puestos aprobados en Espacio de trabajo (ej. doble turno): también son horario de trabajo
+  let qPuestos = supabaseAdmin
+    .from('solicitudes_puesto')
+    .select('usuario_id, fecha, hora_inicio, hora_fin')
+    .eq('estado', 'approved')
+    .gte('fecha', desde)
+    .lte('fecha', hasta)
+    .limit(10000)
+  if (!isAdmin && !isHR) qPuestos = qPuestos.eq('usuario_id', session.id)
+  else if (empleadoParam) qPuestos = qPuestos.eq('usuario_id', empleadoParam)
+
+  const [{ data, error }, puestos] = await Promise.all([query, qPuestos])
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   // Agregar por usuario+fecha al rango exterior
-  const map = new Map<string, { usuario_id: string; fecha: string; inicio_base: string; fin_base: string }>()
+  const map = new Map<string, { usuario_id: string; fecha: string; inicio: string; fin: string; horas: number }>()
+  const bloques = new Map<string, BloqueBase[]>()
   for (const h of data ?? []) {
     const key = `${h.usuario_id}|${h.fecha}`
+    bloques.set(key, [...(bloques.get(key) ?? []), { inicio: h.inicio_base, fin: h.fin_base }])
     const ex = map.get(key)
     if (!ex) {
-      map.set(key, { usuario_id: h.usuario_id, fecha: h.fecha, inicio_base: h.inicio_base, fin_base: h.fin_base })
+      map.set(key, { usuario_id: h.usuario_id, fecha: h.fecha, inicio: h.inicio_base, fin: h.fin_base, horas: 0 })
     } else {
-      if (h.inicio_base < ex.inicio_base) ex.inicio_base = h.inicio_base
-      if (h.fin_base > ex.fin_base) ex.fin_base = h.fin_base
+      if (h.inicio_base < ex.inicio) ex.inicio = h.inicio_base
+      if (h.fin_base > ex.fin) ex.fin = h.fin_base
     }
   }
+  sumarPuestosAprobados(map, bloques, (puestos.data ?? []) as PuestoAprobado[], p => ({ usuario_id: p.usuario_id, fecha: p.fecha, inicio: '', fin: '', horas: 0 }))
 
-  return NextResponse.json(Array.from(map.values()))
+  return NextResponse.json(Array.from(map.values(), h => ({ usuario_id: h.usuario_id, fecha: h.fecha, inicio_base: h.inicio, fin_base: h.fin })))
 }
