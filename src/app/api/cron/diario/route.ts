@@ -7,6 +7,7 @@ import { ejecutarRecordatorioInvitaciones } from '../invitaciones-recordatorio/r
 import { ejecutarGoogleReviewsRefresh } from '@/app/api/google-reviews/refresh/route'
 import { notificar as ejecutarMonotributoNotificar } from '@/app/api/monotributo/notificar/route'
 import { importarHorariosTurnos } from '@/lib/horarios-turnos'
+import { importarCitasTurnos } from '@/lib/citas-turnos'
 
 // Vercel (según el plan) limita la cantidad de cron jobs por proyecto — este
 // endpoint agrupa en un solo horario (9am) varias tareas diarias/mensuales de
@@ -48,8 +49,22 @@ export async function GET(request: NextRequest) {
   // Horarios base desde BCO Turnos (una semana atrás y 90 días adelante): así el Espacio de trabajo y
   // Mi horario siempre tienen los turnos programados de los próximos meses, aunque nadie guarde un horario
   await correr('horariosTurnos', async () => (await importarHorariosTurnos()).body)
+  // Citas de BCO Turnos y después Asistencia de los últimos 10 días: antes las citas solo se traían
+  // a mano ("Refrescar desde BCO Turnos"), y Asistencia se calculaba sin el primer turno del día,
+  // marcando "Llegada tarde" a quien entró tarde porque su primera cita era más tarde
+  await correr('citasTurnos', async () => (await importarCitasTurnos()).body)
+  await correr('asistencia', async () => {
+    const ayer = new Date(hoy + 'T12:00:00Z'); ayer.setUTCDate(ayer.getUTCDate() - 1)
+    const desde = new Date(hoy + 'T12:00:00Z'); desde.setUTCDate(desde.getUTCDate() - 10)
+    const res = await fetch(`${request.nextUrl.origin}/api/asistencia/regenerar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.CRON_SECRET}` },
+      body: JSON.stringify({ fechaInicio: desde.toISOString().slice(0, 10), fechaFin: ayer.toISOString().slice(0, 10) }),
+    })
+    return res.json().catch(() => ({ status: res.status }))
+  })
 
   return NextResponse.json({ ok: true, resultados })
 }
 
-export const maxDuration = 60
+export const maxDuration = 300

@@ -283,6 +283,8 @@ export default function AsistenciaClient({ user }: Props) {
     const [y, m] = mes.split('-').map(Number)
     const eom = `${mes}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`
     const fechaFin = eom < ayer ? eom : ayer
+    // Primero las citas del mes desde BCO Turnos: el primer turno de cada día justifica las llegadas más tarde
+    await fetch(`/api/importar/citas-turnos?desde=${mes}-01&hasta=${eom}`, { method: 'POST' }).catch(() => null)
     const res = await fetch('/api/asistencia/regenerar', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
