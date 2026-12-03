@@ -34,6 +34,8 @@ const TIPOS_EMPLEADO = [
   'Cambio de horario/día',
 ]
 const TIPOS_ADMIN = [...TIPOS_EMPLEADO, 'Ausencia Injustificada', 'Feriado/Local cerrado']
+// Lo que la encargada puede cargar en nombre de otra persona (la compensación es un Cambio de horario/día)
+const TIPOS_ENCARGADA = ['Solicitud de Días', 'Cambio de horario/día']
 
 const TIPO_COLORS: Record<string, { bg: string; text: string }> = {
   'Vacaciones':             { bg: 'bg-blue-50',   text: 'text-blue-700' },
@@ -147,7 +149,7 @@ function DetallePeriodo({ sol }: { sol: Solicitud }) {
 // ─── FormFields ───────────────────────────────────────────────────────────────
 
 function FormFields({
-  form, setForm, isAdmin, isAdminOrHR, editMode, empleados = [], certFile, setCertFile, config,
+  form, setForm, isAdmin, isAdminOrHR, editMode, empleados = [], certFile, setCertFile, config, encargada = false, yoId = '',
 }: {
   form: Form
   setForm: (f: Form) => void
@@ -158,6 +160,8 @@ function FormFields({
   certFile: File | null
   setCertFile: (f: File | null) => void
   config: SolicitudesConfig
+  encargada?: boolean
+  yoId?: string
 }) {
   const tipos     = isAdmin ? TIPOS_ADMIN : TIPOS_EMPLEADO
   const isHorario = form.tipo === 'Cambio de Horario' || form.tipo === 'Cambio de horario/día'
@@ -175,7 +179,9 @@ function FormFields({
   }, [isAdminOrHR, form.tipo, vacBalance])
   const excedeVac = !isAdminOrHR && form.tipo === 'Vacaciones' && !!vacBalance && dias > 0 && (vacBalance.usadas + dias) > vacBalance.total
 
-  const needsAdvance = !isAdminOrHR && !editMode
+  // Encargada cargando por otra persona (sin plazo de anticipación; el motivo sigue siendo obligatorio)
+  const porOtra = encargada && !editMode && !!form.empleado_id && TIPOS_ENCARGADA.includes(form.tipo)
+  const needsAdvance = !isAdminOrHR && !editMode && !porOtra
   const today = todayAR()
   const dateMin = (() => {
     if (!needsAdvance) return ''
@@ -273,6 +279,25 @@ function FormFields({
         </div>
       )}
 
+      {/* Para quién — encargada, en los tipos que puede cargar por otra persona */}
+      {encargada && !editMode && TIPOS_ENCARGADA.includes(form.tipo) && (
+        <div>
+          <label className="block text-[13px] font-medium text-[var(--text-sub)] mb-1.5">¿Para quién?</label>
+          <select
+            value={form.empleado_id}
+            onChange={e => {
+              const emp = empleados.find(x => x.id === e.target.value)
+              setForm({ ...form, empleado_id: e.target.value, empleado_nombre: emp?.nombre || '' })
+            }}
+            style={{ fontSize: 16 }}
+            className="w-full h-11 px-4 bg-white border border-[var(--border)] rounded-xl text-[var(--text)] outline-none transition focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary-light)] lg:text-sm">
+            <option value="">Para mí</option>
+            {empleados.filter(e => e.id !== yoId).map(e => <option key={e.id} value={e.id}>{e.nombre}</option>)}
+          </select>
+          {porOtra && <p className="text-[12px] text-[var(--text-sub)] mt-1.5">Queda pendiente para que la apruebe Admin o RRHH, y se le avisa a {form.empleado_nombre}.</p>}
+        </div>
+      )}
+
       {/* Estado — admin en nueva solicitud o edición (no aplica a Feriado que siempre es aprobado) */}
       {isAdmin && !isFeriado && (
         <div>
@@ -289,14 +314,14 @@ function FormFields({
 
       {/* Cambio de Horario: selector de subtipo */}
       {isHorario && (
-        <div className="flex bg-gray-100 rounded-xl p-0.5">
-          {['mismo_dia', 'compensacion'].map(sub => (
-            <button key={sub} type="button"
-              onClick={() => setForm({ ...form, subtipo_horario: sub })}
-              className={`flex-1 py-2 text-[12px] font-medium rounded-[10px] cursor-pointer transition-all ${form.subtipo_horario === sub ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500'}`}>
-              {sub === 'mismo_dia' ? 'Cambio de horario' : 'Compensación'}
-            </button>
-          ))}
+        <div>
+          <label className="block text-[13px] font-medium text-[var(--text-sub)] mb-1.5">Tipo de cambio</label>
+          <select value={form.subtipo_horario} onChange={e => setForm({ ...form, subtipo_horario: e.target.value })}
+            style={{ fontSize: 16 }}
+            className="w-full h-11 px-4 bg-white border border-[var(--border)] rounded-xl text-[var(--text)] outline-none transition focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary-light)] lg:text-sm">
+            <option value="mismo_dia">Cambio de horario</option>
+            <option value="compensacion">Compensación</option>
+          </select>
         </div>
       )}
 
@@ -882,6 +907,7 @@ export default function SolicitudesClient({ user }: { user: SessionUser }) {
   const isAdmin = user.rol === 'admin' || user.rol === 'Admin'
   const isHR = user.rol === 'HR'
   const isAdminOrHR = isAdmin || isHR
+  const isEncargada = user.rol === 'Encargada'
 
   // Lista
   const [list, setList]                     = useState<Solicitud[]>([])
@@ -985,13 +1011,13 @@ export default function SolicitudesClient({ user }: { user: SessionUser }) {
   }, [])
 
   useEffect(() => {
-    if (!isAdminOrHR) return
+    if (!isAdminOrHR && !isEncargada) return
     fetch('/api/empleados?estado=activo')
       .then(r => r.json())
       .then((d: { id: string; nombre: string; equipo?: { nombre: string } }[]) =>
         setEmpleados(Array.isArray(d) ? d.map(e => ({ id: e.id, nombre: e.nombre, equipo: e.equipo?.nombre ?? '' })) : [])
       )
-  }, [isAdminOrHR])
+  }, [isAdminOrHR, isEncargada])
 
   useEffect(() => {
     if (toast) { const t = setTimeout(() => setToast(''), 3000); return () => clearTimeout(t) }
@@ -1066,8 +1092,12 @@ export default function SolicitudesClient({ user }: { user: SessionUser }) {
       setFormError('La fecha fin no puede ser anterior a la fecha inicio'); setSaving(false); return
     }
 
+    // Encargada cargando por otra persona: sin plazo, pero con motivo
+    const porOtra = isEncargada && !editId && !!form.empleado_id && TIPOS_ENCARGADA.includes(form.tipo)
+    if (porOtra && !form.motivo.trim()) { setFormError('El motivo es obligatorio para este tipo de solicitud'); setSaving(false); return }
+
     // ─── Validación de plazos (solo empleados en nueva solicitud) ───
-    if (!isAdminOrHR && !editId && !isFeriado) {
+    if (!isAdminOrHR && !editId && !isFeriado && !porOtra) {
       const today = todayAR()
       if (form.fecha_inicio < today) {
         setFormError('No podés crear solicitudes con fechas anteriores a hoy'); setSaving(false); return
@@ -1132,7 +1162,7 @@ export default function SolicitudesClient({ user }: { user: SessionUser }) {
 
       const body: Record<string, unknown> = {
         tipo:               form.tipo,
-        usuario_id:         isAdminOrHR && !editId ? form.empleado_id    : undefined,
+        usuario_id:         (isAdminOrHR && !editId) || porOtra ? form.empleado_id : undefined,
         empleado_nombre:    isAdminOrHR && !editId ? form.empleado_nombre : undefined,
         fecha_inicio:       form.fecha_inicio,
         fecha_fin:          isHorario && form.subtipo_horario === 'mismo_dia'
@@ -1420,6 +1450,7 @@ export default function SolicitudesClient({ user }: { user: SessionUser }) {
                   )}
                   <div className="flex-1 min-w-0">
                     {isAdminOrHR && <p className="text-sm font-semibold truncate">{sol.empleado_nombre}</p>}
+                    {!isAdminOrHR && sol.usuario_id !== user.id && <p className="text-sm font-semibold truncate">Para {sol.empleado_nombre}</p>}
                     <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
                       <TipoBadge tipo={sol.tipo} />
                       <EstadoBadge estado={sol.estado} />
@@ -1522,6 +1553,7 @@ export default function SolicitudesClient({ user }: { user: SessionUser }) {
                     )}
                     <td className="py-3 px-4">
                       <div className="flex flex-col gap-1">
+                        {!isAdminOrHR && sol.usuario_id !== user.id && <p className="font-medium text-[13px]">Para {sol.empleado_nombre}</p>}
                         <TipoBadge tipo={sol.tipo} />
                         {sol.tipo === 'Ausencia por Salud' && (
                           <span className={`text-[10px] px-2 py-0.5 rounded-md w-fit font-medium ${sol.certificado_adjunto ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-500'}`}>
@@ -1661,7 +1693,7 @@ export default function SolicitudesClient({ user }: { user: SessionUser }) {
             {editId ? 'Guardar' : form.tipo === 'Feriado/Local cerrado' ? 'Crear feriado' : 'Enviar'}
           </Button>
         </>}>
-        <FormFields form={form} setForm={setForm} isAdmin={isAdminOrHR} isAdminOrHR={isAdminOrHR} editMode={!!editId} empleados={empleados} certFile={modalCertFile} setCertFile={setModalCertFile} config={config} />
+        <FormFields form={form} setForm={setForm} isAdmin={isAdminOrHR} isAdminOrHR={isAdminOrHR} editMode={!!editId} empleados={empleados} certFile={modalCertFile} setCertFile={setModalCertFile} config={config} encargada={isEncargada} yoId={user.id} />
         {formError && (
           <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-100 rounded-xl mt-4">
             <IconAlertCircle size={16} className="text-red-500 shrink-0" />

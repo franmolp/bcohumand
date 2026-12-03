@@ -9,6 +9,9 @@ import { validarPedidoVacaciones } from '@/lib/vacaciones-cupos'
 
 function fmtF(iso: string): string { const [, m, d] = iso.split('-'); return `${parseInt(d)}/${parseInt(m)}` }
 
+// Lo que la encargada puede cargar en nombre de otra persona (la compensación es un Cambio de horario/día)
+const TIPOS_ENCARGADA = ['Solicitud de Días', 'Cambio de horario/día']
+
 const DEFAULT_CONFIG = { vacaciones_min_dias: 15, otros_min_dias: 10 }
 
 async function getSolicitudesConfig() {
@@ -38,6 +41,22 @@ export async function GET(request: NextRequest) {
   const isAdmin  = session.rol === 'admin' || session.rol === 'Admin'
   const isHR     = session.rol === 'HR'
   const canViewAll = isAdmin || isHR
+
+  // Encargada: las suyas y las que cargó en nombre de otras personas
+  if (session.rol === 'Encargada') {
+    const filtrar = <Q extends { eq: (c: string, v: string) => Q }>(q: Q) => {
+      if (estado) q = q.eq('estado', estado)
+      if (tipo)   q = q.eq('tipo', tipo)
+      return q
+    }
+    const [propias, cargadas] = await Promise.all([
+      filtrar(supabase.from('solicitudes').select('*').eq('usuario_id', session.id)),
+      filtrar(supabase.from('solicitudes').select('*').contains('ediciones', [{ creadaPorId: session.id }])),
+    ])
+    if (propias.error || cargadas.error) return NextResponse.json({ error: (propias.error ?? cargadas.error)!.message }, { status: 500 })
+    const todas = new Map([...(propias.data ?? []), ...(cargadas.data ?? [])].map(s => [s.id, s]))
+    return NextResponse.json([...todas.values()].sort((a, b) => String(b.fecha_creacion).localeCompare(String(a.fecha_creacion))))
+  }
 
   let query = supabase
     .from('solicitudes')
@@ -91,8 +110,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Sin permisos' }, { status: 403 })
     }
 
+    // Encargada: puede cargar Solicitud de Días y Cambio de horario/día (también compensación) en nombre
+    // de otra persona. Queda pendiente, la aprueba Admin/RRHH como cualquier otra.
+    let porOtra: { id: string; nombre: string } | null = null
+    if (!canManage && bodyUserId && bodyUserId !== session.id) {
+      if (session.rol !== 'Encargada' || !TIPOS_ENCARGADA.includes(tipo)) {
+        return NextResponse.json({ error: 'Sin permisos' }, { status: 403 })
+      }
+      const { data: emp } = await supabaseAdmin.from('usuarios').select('id, nombre, estado_cuenta').eq('id', bodyUserId).single()
+      if (!emp || emp.estado_cuenta === 'archivado') return NextResponse.json({ error: 'Persona no encontrada' }, { status: 400 })
+      if (!motivo?.trim()) return NextResponse.json({ error: 'El motivo es obligatorio para este tipo de solicitud' }, { status: 400 })
+      porOtra = { id: emp.id, nombre: emp.nombre }
+    }
+
     // ─── Validación de plazos (solo empleados, no admin/HR) ───
-    if (!canManage) {
+    // (la encargada que carga por otra persona no tiene plazo: suele ser algo que ya se acordó en el local)
+    if (!canManage && !porOtra) {
       const todayAR = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
 
       if (fecha_inicio < todayAR) {
@@ -125,8 +158,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Admin/HR puede crear en nombre de otro empleado (bodyUserId = UUID del empleado)
-    const targetUserId = canManage && bodyUserId ? bodyUserId : session.id
-    const targetNombre = canManage && bodyNombre  ? bodyNombre  : session.nombre
+    const targetUserId = porOtra ? porOtra.id : canManage && bodyUserId ? bodyUserId : session.id
+    const targetNombre = porOtra ? porOtra.nombre : canManage && bodyNombre  ? bodyNombre  : session.nombre
 
     const isFeriado = tipo === 'Feriado/Local cerrado'
 
@@ -158,6 +191,9 @@ export async function POST(request: NextRequest) {
     // Si admin/HR crea en nombre de otro, guardar el creador real en ediciones
     if (canManage && targetUserId !== session.id) {
       insertData.ediciones = [{ tipo: 'creacion_admin', creadaPor: session.nombre, fecha: new Date().toISOString() }]
+    }
+    if (porOtra) {
+      insertData.ediciones = [{ tipo: 'creacion_encargada', creadaPor: session.nombre, creadaPorId: session.id, fecha: new Date().toISOString() }]
     }
 
     const { data, error } = await supabase
@@ -191,6 +227,21 @@ export async function POST(request: NextRequest) {
         titulo: `${session.nombre} creó una solicitud en tu nombre`,
         mensaje: `${tipo} — ${fmtF(fecha_inicio)}${fecha_fin && fecha_fin !== fecha_inicio ? ` → ${fmtF(fecha_fin)}` : ''}`,
         tipo: 'solicitud_creada_admin',
+      })
+    } else if (porOtra) {
+      // Encargada cargó por otra persona: le avisa a esa persona y a Admin/RRHH para aprobar
+      const fechaStr = fecha_fin && fecha_fin !== fecha_inicio ? `${fmtF(fecha_inicio)} → ${fmtF(fecha_fin)}` : fmtF(fecha_inicio)
+      await crearNotificacion({
+        usuario_id: porOtra.id,
+        titulo: `${session.nombre} cargó una solicitud en tu nombre`,
+        mensaje: `${tipo} — ${fechaStr}`,
+        tipo: 'solicitud_creada_admin',
+      })
+      const adminIds = await getAdminAndHRIds()
+      await crearNotificaciones(adminIds, {
+        titulo: `Nueva solicitud de ${tipo.toLowerCase()} de ${porOtra.nombre}`,
+        mensaje: `Cargada por ${session.nombre} · ${fechaStr}${motivo ? ` · ${motivo}` : ''}`,
+        tipo: 'solicitud_nueva',
       })
     } else if (!canManage && insertData.estado === 'pending') {
       // Empleado creó solicitud → notificar admin+HR

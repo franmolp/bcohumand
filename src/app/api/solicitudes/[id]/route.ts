@@ -248,17 +248,19 @@ export async function DELETE(
 
   const { data: sol } = await supabase
     .from('solicitudes')
-    .select('usuario_id, estado, tipo')
+    .select('usuario_id, estado, tipo, ediciones')
     .eq('id', id)
     .single()
 
   if (!sol) return NextResponse.json({ error: 'No encontrada' }, { status: 404 })
+  // La encargada puede borrar (si sigue pendiente) lo que cargó en nombre de otra persona
+  const laCargo = Array.isArray(sol.ediciones) && sol.ediciones.some((e: { creadaPorId?: string }) => e?.creadaPorId === session.id)
 
   const isAdmin    = session.rol === 'admin' || session.rol === 'Admin'
   const isHR       = session.rol === 'HR'
   const canManage  = isAdmin || isHR
 
-  if (!canManage && sol.usuario_id !== session.id) {
+  if (!canManage && sol.usuario_id !== session.id && !laCargo) {
     return NextResponse.json({ error: 'Sin permisos' }, { status: 403 })
   }
   if (!canManage && sol.estado !== 'pending') {
