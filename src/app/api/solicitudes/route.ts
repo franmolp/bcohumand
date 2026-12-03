@@ -171,7 +171,11 @@ export async function POST(request: NextRequest) {
       fecha_fin:       fecha_fin || null,
       dias:            dias      || null,
       motivo:          motivo    || null,
-      estado:          isFeriado ? 'approved' : (canManage && estadoBody ? estadoBody : 'pending'),
+      estado:          isFeriado ? 'approved'
+                       : canManage && estadoBody ? estadoBody
+                       // La encargada, cargando por otra persona, la deja pendiente o ya aprobada
+                       : porOtra && estadoBody === 'approved' ? 'approved'
+                       : 'pending',
     }
 
     if (certificado_adjunto)  insertData.certificado_adjunto  = certificado_adjunto
@@ -183,7 +187,7 @@ export async function POST(request: NextRequest) {
     if (comentario_admin) insertData.comentario_admin = comentario_admin
 
     // Si admin/HR crea directamente como aprobada, registrar quién y cuándo
-    if (canManage && insertData.estado === 'approved') {
+    if ((canManage || porOtra) && insertData.estado === 'approved') {
       insertData.moderador             = session.nombre
       insertData.hora_ultima_actividad = new Date().toISOString()
     }
@@ -233,14 +237,14 @@ export async function POST(request: NextRequest) {
       const fechaStr = fecha_fin && fecha_fin !== fecha_inicio ? `${fmtF(fecha_inicio)} → ${fmtF(fecha_fin)}` : fmtF(fecha_inicio)
       await crearNotificacion({
         usuario_id: porOtra.id,
-        titulo: `${session.nombre} cargó una solicitud en tu nombre`,
+        titulo: insertData.estado === 'approved' ? `${session.nombre} cargó y aprobó una solicitud en tu nombre` : `${session.nombre} cargó una solicitud en tu nombre`,
         mensaje: `${tipo} — ${fechaStr}`,
         tipo: 'solicitud_creada_admin',
       })
       const adminIds = await getAdminAndHRIds()
       await crearNotificaciones(adminIds, {
-        titulo: `Nueva solicitud de ${tipo.toLowerCase()} de ${porOtra.nombre}`,
-        mensaje: `Cargada por ${session.nombre} · ${fechaStr}${motivo ? ` · ${motivo}` : ''}`,
+        titulo: insertData.estado === 'approved' ? `Solicitud de ${tipo.toLowerCase()} de ${porOtra.nombre} aprobada` : `Nueva solicitud de ${tipo.toLowerCase()} de ${porOtra.nombre}`,
+        mensaje: `${insertData.estado === 'approved' ? 'Cargada y aprobada' : 'Cargada'} por ${session.nombre} · ${fechaStr}${motivo ? ` · ${motivo}` : ''}`,
         tipo: 'solicitud_nueva',
       })
     } else if (!canManage && insertData.estado === 'pending') {

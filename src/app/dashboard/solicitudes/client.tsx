@@ -294,7 +294,20 @@ function FormFields({
             <option value="">Para mí</option>
             {empleados.filter(e => e.id !== yoId).map(e => <option key={e.id} value={e.id}>{e.nombre}</option>)}
           </select>
-          {porOtra && <p className="text-[12px] text-[var(--text-sub)] mt-1.5">Queda pendiente para que la apruebe Admin o RRHH, y se le avisa a {form.empleado_nombre}.</p>}
+        </div>
+      )}
+      {porOtra && (
+        <div>
+          <label className="block text-[13px] font-medium text-[var(--text-sub)] mb-1.5">Estado</label>
+          <select value={form.estado === 'approved' ? 'approved' : 'pending'} onChange={e => setForm({ ...form, estado: e.target.value })}
+            style={{ fontSize: 16 }}
+            className="w-full h-11 px-4 bg-white border border-[var(--border)] rounded-xl text-[var(--text)] outline-none transition focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary-light)] lg:text-sm">
+            <option value="pending">Pendiente</option>
+            <option value="approved">Aprobada</option>
+          </select>
+          <p className="text-[12px] text-[var(--text-sub)] mt-1.5">
+            {form.estado === 'approved' ? `Queda aprobada y se le avisa a ${form.empleado_nombre}.` : `Queda pendiente para que la apruebe Admin o RRHH, y se le avisa a ${form.empleado_nombre}.`}
+          </p>
         </div>
       )}
 
@@ -1180,6 +1193,7 @@ export default function SolicitudesClient({ user }: { user: SessionUser }) {
       }
 
       if (isAdminOrHR) body.estado = form.estado
+      else if (porOtra) body.estado = form.estado === 'approved' ? 'approved' : 'pending'
 
       const r = await fetch(editId ? `/api/solicitudes/${editId}` : '/api/solicitudes', {
         method: editId ? 'PUT' : 'POST',
