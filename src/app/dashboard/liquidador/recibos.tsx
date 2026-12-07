@@ -519,7 +519,8 @@ export function EmployeeRecibosView({ user }: { user: SessionUser }) {
             )}
             {(pago || bruto != null) && (
               <div className="border-t border-gray-100 px-3.5 py-3 bg-gray-50/60 space-y-1.5">
-                {bruto != null && (
+                {/* Si la neta salió de la hoja Todas (ej. recepción) es el mismo monto: se muestra solo la neta */}
+                {bruto != null && !(pago && Math.round(pago.total) === Math.round(bruto)) && (
                   <div className="flex items-center justify-between">
                     <span className="text-[12px] text-[var(--text-sub)]">Liquidación bruta</span>
                     <span className="text-[12px] font-medium text-[var(--text-main)]">
