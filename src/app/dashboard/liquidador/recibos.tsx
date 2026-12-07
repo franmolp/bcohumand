@@ -536,7 +536,7 @@ export function EmployeeRecibosView({ user }: { user: SessionUser }) {
                 {pago && (
                   <>
                     <div className="flex items-center justify-between">
-                      <span className="text-[12px] font-semibold text-[var(--text-main)]">Liquidación neta (con descuentos)</span>
+                      <span className="text-[12px] font-semibold text-[var(--text-main)]">Liquidación neta</span>
                       <span className="text-[13px] font-bold text-[var(--primary)]">
                         {montosVisible ? fmtPeso(pago.total) : '$••••••'}
                       </span>
