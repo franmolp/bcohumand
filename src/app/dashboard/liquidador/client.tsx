@@ -162,16 +162,13 @@ function LiquidacionesTab() {
         .filter(r => r.A && !SKIP.has(String(r.A).trim().toUpperCase()))
         .map(r => ({ nombre: String(r.A).trim(), total: Math.round(Number(r.B) || 0), efectivo: Math.round(Number(r.C) || 0), transferencia: Math.round(Number(r.D) || 0) }))
       if (!parsed.length) throw new Error('No se encontraron filas de empleados en la hoja')
-      setPreview(parsed)
 
       // Hoja "Todas" — brutos históricos por empleada
       const sheetTodas = wb.Sheets['Todas']
       if (sheetTodas) {
+        const anioLiq = anio, mesLiq = mes // mes elegido arriba (el que se está liquidando)
         const rowsTodas = XLSX.utils.sheet_to_json<(string | number | null)[]>(sheetTodas, { header: 1, defval: null })
         const headers = rowsTodas[0] as (string | null)[]
-        const now2 = new Date()
-        const curAnio = now2.getFullYear()
-        const curMes = now2.getMonth() + 1
         const SKIP_COLS = new Set(['APORTES', 'APORTES MAI', '$ Sueldos', 'Ventas', 'Resto', '% Sueldos/Ventas'])
         const filas: { anio: number; mes: number; nombre: string; bruto: number }[] = []
         for (let i = 1; i < rowsTodas.length; i++) {
@@ -181,17 +178,31 @@ function LiquidacionesTab() {
           const d = new Date(Math.round((col0 - 25569) * 86400 * 1000))
           const anio = d.getUTCFullYear()
           const mes = d.getUTCMonth() + 1
-          if (anio === curAnio && mes === curMes) continue // mes en curso: no tomar
+          // Meses posteriores al que se liquida: todavía no cerraron, no se toman
+          if (anio > anioLiq || (anio === anioLiq && mes > mesLiq)) continue
           for (let j = 1; j < headers.length; j++) {
             const nombre = headers[j]
             if (!nombre || SKIP_COLS.has(nombre)) continue
             const bruto = row[j]
             if (typeof bruto !== 'number' || bruto <= 0) continue
-            filas.push({ anio, mes, nombre, bruto })
+            filas.push({ anio, mes, nombre: String(nombre).trim(), bruto })
           }
         }
         setBrutaHistorial(filas)
+
+        // Quien no figura en "Pagos mes en curso" (ej. recepción, que no cobra en efectivo ni transferencia)
+        // o figura sin total: el monto del mes sale de "Todas", si tiene recibo este mes
+        const norm = (x: string) => x.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').toLowerCase()
+        const conRecibo = new Set(recibos.map(r => norm(r.nombre_empleada)))
+        const porNombre = new Map(parsed.map(p => [norm(p.nombre), p]))
+        for (const f of filas) {
+          if (f.anio !== anioLiq || f.mes !== mesLiq) continue
+          const ya = porNombre.get(norm(f.nombre))
+          if (ya) { if (!ya.total) ya.total = Math.round(f.bruto) }
+          else if (conRecibo.has(norm(f.nombre))) parsed.push({ nombre: f.nombre, total: Math.round(f.bruto), efectivo: 0, transferencia: 0 })
+        }
       }
+      setPreview(parsed)
     } catch (err) {
       setParseErr(err instanceof Error ? err.message : 'Error al leer el archivo')
     }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { mapaNombresLiquidacion } from '@/lib/liquidador-nombres'
 import { getSession, requireAdmin } from '@/lib/auth'
 
 export async function GET(request: NextRequest) {
@@ -43,19 +44,13 @@ export async function POST(request: NextRequest) {
     }
 
     // Resolve usuario_id by matching nombre_excel against usuarios.nombre
-    const nombres = filas.map((f: { nombre: string }) => f.nombre)
-    const { data: usuarios } = await supabaseAdmin
-      .from('usuarios')
-      .select('id, nombre')
-      .in('nombre', nombres)
-
-    const userMap = new Map((usuarios ?? []).map((u: { id: string; nombre: string }) => [u.nombre, u.id]))
+    const idDe = await mapaNombresLiquidacion()
 
     const rows = filas.map((f: { nombre: string; total: number; efectivo: number; transferencia: number }) => ({
       anio: Number(anio),
       mes: Number(mes),
       nombre_excel: f.nombre,
-      usuario_id: userMap.get(f.nombre) ?? null,
+      usuario_id: idDe(f.nombre),
       total: Math.round(f.total),
       efectivo: Math.round(f.efectivo),
       transferencia: Math.round(f.transferencia),

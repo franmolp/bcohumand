@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getSession } from '@/lib/auth'
+import { mapaNombresLiquidacion } from '@/lib/liquidador-nombres'
 
 interface BrutaFila { anio: number; mes: number; nombre: string; bruto: number }
 interface BrutaBody { filas?: BrutaFila[]; truncate?: boolean }
@@ -34,15 +35,13 @@ export async function POST(request: NextRequest) {
     if (delErr) return NextResponse.json({ error: delErr.message }, { status: 500 })
   }
 
-  const norm = (s: string) => s.trim().normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-  const { data: usuarios } = await supabaseAdmin.from('usuarios').select('id, nombre')
-  const userMap = new Map((usuarios ?? []).map((u: { id: string; nombre: string }) => [norm(u.nombre), u.id]))
+  const idDe = await mapaNombresLiquidacion()
 
   const records = filas.map(f => ({
     anio: f.anio,
     mes: f.mes,
     nombre_excel: f.nombre,
-    usuario_id: (userMap.get(norm(f.nombre)) as string) ?? null,
+    usuario_id: idDe(f.nombre),
     bruto: Math.round(f.bruto),
   }))
 
