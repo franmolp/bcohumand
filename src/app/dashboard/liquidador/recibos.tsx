@@ -475,6 +475,10 @@ export function EmployeeRecibosView({ user }: { user: SessionUser }) {
   const reciboMap = new Map(recibos.map(r => [`${r.anio}-${r.mes}`, r]))
   const pagoMap   = new Map(pagos.map(p => [`${p.anio}-${p.mes}`, p]))
   const brutoMap  = new Map(brutos.map(b => [`${b.anio}-${b.mes}`, b.bruto]))
+  // Quien cobra de bolsillo lo de la hoja Todas (ej. recepción: su neta es igual a la bruta, sin
+  // efectivo ni transferencia): en todos los meses se muestra un solo monto, como liquidación neta
+  const soloNeta = pagos.some(p => !p.efectivo && !p.transferencia && brutoMap.get(`${p.anio}-${p.mes}`) != null
+    && Math.round(brutoMap.get(`${p.anio}-${p.mes}`)!) === Math.round(p.total))
 
   return (
     <div className="space-y-3 mt-4">
@@ -489,8 +493,9 @@ export function EmployeeRecibosView({ user }: { user: SessionUser }) {
         <p className="text-[13px] text-[var(--text-sub)] text-center py-8">Sin liquidaciones disponibles</p>
       ) : meses.map(({ anio, mes }) => {
         const recibo = reciboMap.get(`${anio}-${mes}`)
-        const pago   = pagoMap.get(`${anio}-${mes}`)
         const bruto  = brutoMap.get(`${anio}-${mes}`)
+        const pago   = pagoMap.get(`${anio}-${mes}`)
+          ?? (soloNeta && bruto != null ? { anio, mes, total: bruto, efectivo: 0, transferencia: 0 } : undefined)
         return (
           <div key={`${anio}-${mes}`} className="w-full bg-white rounded-xl border border-gray-200/60 overflow-hidden">
             {recibo && recibo.storage_url.startsWith('http') ? (
