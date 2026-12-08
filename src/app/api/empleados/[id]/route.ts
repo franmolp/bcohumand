@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabase } from '@/lib/supabase'
 import bcrypt from 'bcryptjs'
+import { normalizarCbu } from '@/lib/cbu'
 import { avisarTurnos } from '@/lib/bco-turnos'
 
 // GET - Obtener un empleado
@@ -35,7 +36,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (rol_id !== undefined) updates.rol_id = rol_id
     if (telefono !== undefined) updates.telefono = telefono
     if (dni !== undefined) updates.dni = dni
-    if (cbu_alias !== undefined) updates.cbu_alias = String(cbu_alias ?? '').trim() || null
+    if (cbu_alias !== undefined) updates.cbu_alias = normalizarCbu(cbu_alias) || null
     if (fecha_nacimiento !== undefined) updates.fecha_nacimiento = fecha_nacimiento || null
     if (reloj !== undefined) updates.reloj = reloj
     if (estado_cuenta !== undefined) updates.estado_cuenta = estado_cuenta

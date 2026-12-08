@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { supabase } from '@/lib/supabase'
 import { getSession } from '@/lib/auth'
+import { normalizarCbu } from '@/lib/cbu'
 
 const VACACIONES_DEFAULT = 14
 
@@ -62,7 +63,7 @@ export async function PATCH(request: Request) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
   const body = await request.json().catch(() => ({})) as { cbu_alias?: unknown }
-  const cbu = String(body.cbu_alias ?? '').trim()
+  const cbu = normalizarCbu(body.cbu_alias)
   if (!cbu) return NextResponse.json({ error: 'El CBU/Alias no puede quedar vacío' }, { status: 400 })
   if (cbu.length > 60) return NextResponse.json({ error: 'El CBU/Alias es demasiado largo' }, { status: 400 })
   const { error } = await supabase.from('usuarios').update({ cbu_alias: cbu }).eq('id', session.id)

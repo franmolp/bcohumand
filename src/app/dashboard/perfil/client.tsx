@@ -58,7 +58,7 @@ function CbuRow({ value, onSaved, onError }: { value: string | null | undefined;
       <p className="text-[11px] text-gray-400 mb-0.5">CBU/Alias</p>
       {editando ? (
         <div className="flex items-center gap-2 mt-1">
-          <input value={texto} onChange={e => setTexto(e.target.value)} autoFocus placeholder="CBU de 22 números o alias"
+          <input value={texto} onChange={e => setTexto(e.target.value.toUpperCase())} autoFocus placeholder="CBU de 22 números o alias"
             onKeyDown={e => { if (e.key === 'Enter') guardar(); if (e.key === 'Escape') setEditando(false) }}
             style={{ fontSize: 16 }}
             className="flex-1 min-w-0 h-10 px-3 bg-white border border-[var(--border)] rounded-xl text-[var(--text)] outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary-light)] lg:text-sm" />

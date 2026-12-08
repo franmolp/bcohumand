@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabase } from '@/lib/supabase'
 import bcrypt from 'bcryptjs'
+import { normalizarCbu } from '@/lib/cbu'
 import { avisarTurnos } from '@/lib/bco-turnos'
 
 // GET - Listar empleados
@@ -59,7 +60,7 @@ export async function POST(request: NextRequest) {
     if (!nombre || !email || !password) {
       return NextResponse.json({ error: 'Nombre, email y contraseña son requeridos' }, { status: 400 })
     }
-    if (!String(cbu_alias ?? '').trim()) {
+    if (!normalizarCbu(cbu_alias)) {
       return NextResponse.json({ error: 'El CBU/Alias es obligatorio' }, { status: 400 })
     }
 
@@ -85,7 +86,7 @@ export async function POST(request: NextRequest) {
         rol_id: rol_id || 2,
         telefono: telefono || null,
         dni: dni || null,
-        cbu_alias: String(cbu_alias).trim(),
+        cbu_alias: normalizarCbu(cbu_alias),
         fecha_nacimiento: fecha_nacimiento || null,
         ...(usa_bco_turnos === false ? { usa_bco_turnos: false } : {}),
         reloj: reloj || null,

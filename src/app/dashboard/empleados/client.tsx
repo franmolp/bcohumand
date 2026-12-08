@@ -319,7 +319,7 @@ export default function EmpleadosClient() {
             <Input label="Teléfono" value={form.telefono} onChange={f('telefono')} placeholder="2216044653" />
             <Input label="DNI" value={form.dni} onChange={f('dni')} placeholder="36778408" />
           </div>
-          <Input label="CBU/Alias" value={form.cbu_alias} onChange={f('cbu_alias')} placeholder="CBU de 22 números o alias" required={!editId} />
+          <Input label="CBU/Alias" value={form.cbu_alias} onChange={e => setForm({ ...form, cbu_alias: e.target.value.toUpperCase() })} placeholder="CBU de 22 números o alias" required={!editId} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="min-w-0">
               <label className="block text-[13px] font-medium text-[var(--text-sub)] mb-1.5">Nacimiento</label>
