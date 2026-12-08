@@ -38,6 +38,43 @@ function InfoRow({ label, value }: { label: string; value: string | null | undef
   )
 }
 
+// CBU/Alias: la persona lo puede cambiar desde su perfil
+function CbuRow({ value, onSaved, onError }: { value: string | null | undefined; onSaved: (v: string) => void; onError: (m: string) => void }) {
+  const [editando, setEditando] = useState(false)
+  const [texto, setTexto] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  async function guardar() {
+    if (!texto.trim()) { onError('El CBU/Alias no puede quedar vacío'); return }
+    setGuardando(true)
+    try {
+      const r = await fetch('/api/perfil', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cbu_alias: texto }) })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) { onError(d.error ?? 'No se pudo guardar el CBU/Alias'); return }
+      onSaved(d.cbu_alias); setEditando(false)
+    } catch { onError('Error de conexión') } finally { setGuardando(false) }
+  }
+  return (
+    <div className="py-2.5 border-b border-gray-100 last:border-0">
+      <p className="text-[11px] text-gray-400 mb-0.5">CBU/Alias</p>
+      {editando ? (
+        <div className="flex items-center gap-2 mt-1">
+          <input value={texto} onChange={e => setTexto(e.target.value)} autoFocus placeholder="CBU de 22 números o alias"
+            onKeyDown={e => { if (e.key === 'Enter') guardar(); if (e.key === 'Escape') setEditando(false) }}
+            style={{ fontSize: 16 }}
+            className="flex-1 min-w-0 h-10 px-3 bg-white border border-[var(--border)] rounded-xl text-[var(--text)] outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary-light)] lg:text-sm" />
+          <button onClick={guardar} disabled={guardando} className="h-10 px-3 rounded-xl bg-[var(--primary)] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50 shrink-0">{guardando ? 'Guardando…' : 'Guardar'}</button>
+          <button onClick={() => setEditando(false)} className="h-10 px-2 text-[13px] text-gray-500 cursor-pointer shrink-0">Cancelar</button>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-[14px] font-medium text-[var(--text)] break-all">{value || '—'}</p>
+          <button onClick={() => { setTexto(value ?? ''); setEditando(true) }} className="text-[13px] font-semibold text-[var(--primary)] cursor-pointer shrink-0">{value ? 'Editar' : 'Cargar'}</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function PasswordInput({
   label, value, onChange, show, onToggle,
 }: {
@@ -188,7 +225,9 @@ export default function PerfilClient({ user }: { user: SessionUser }) {
               <InfoRow label="Email"               value={perfil?.email} />
               <InfoRow label="Teléfono"            value={perfil?.telefono} />
               <InfoRow label="DNI"                 value={perfil?.dni} />
-              <InfoRow label="CBU/Alias"           value={perfil?.cbu_alias} />
+              <CbuRow value={perfil?.cbu_alias}
+                onSaved={v => { setPerfil(p => p ? { ...p, cbu_alias: v } : p); showToast('CBU/Alias actualizado') }}
+                onError={m => showToast(m, 'error')} />
               <InfoRow label="Fecha de Nacimiento" value={fmtFecha(perfil?.fecha_nacimiento ?? null)} />
               {vacRestantes !== null && (
                 <div className="py-2.5">

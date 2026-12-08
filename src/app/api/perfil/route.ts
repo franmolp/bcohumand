@@ -56,3 +56,16 @@ export async function GET() {
     vacaciones_total: asignadas,
   })
 }
+
+// PATCH - La persona edita su propio CBU/Alias
+export async function PATCH(request: Request) {
+  const session = await getSession()
+  if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+  const body = await request.json().catch(() => ({})) as { cbu_alias?: unknown }
+  const cbu = String(body.cbu_alias ?? '').trim()
+  if (!cbu) return NextResponse.json({ error: 'El CBU/Alias no puede quedar vacío' }, { status: 400 })
+  if (cbu.length > 60) return NextResponse.json({ error: 'El CBU/Alias es demasiado largo' }, { status: 400 })
+  const { error } = await supabase.from('usuarios').update({ cbu_alias: cbu }).eq('id', session.id)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  return NextResponse.json({ cbu_alias: cbu })
+}
