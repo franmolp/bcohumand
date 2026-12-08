@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { supabase } from '@/lib/supabase'
 import { getSession } from '@/lib/auth'
 import { normalizarCbu } from '@/lib/cbu'
+import { crearNotificaciones, getAdminIds } from '@/lib/notificaciones'
 
 const VACACIONES_DEFAULT = 14
 
@@ -66,7 +67,19 @@ export async function PATCH(request: Request) {
   const cbu = normalizarCbu(body.cbu_alias)
   if (!cbu) return NextResponse.json({ error: 'El CBU/Alias no puede quedar vacío' }, { status: 400 })
   if (cbu.length > 60) return NextResponse.json({ error: 'El CBU/Alias es demasiado largo' }, { status: 400 })
+  const { data: antes } = await supabase.from('usuarios').select('cbu_alias').eq('id', session.id).maybeSingle()
   const { error } = await supabase.from('usuarios').update({ cbu_alias: cbu }).eq('id', session.id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  // Aviso a admin cada vez que alguien cambia su CBU/Alias desde su perfil
+  const anterior = (antes as { cbu_alias?: string | null } | null)?.cbu_alias ?? null
+  if (anterior !== cbu) {
+    const admins = (await getAdminIds()).filter(id => id !== session.id)
+    if (admins.length) await crearNotificaciones(admins, {
+      titulo: `${session.nombre} modificó su perfil`,
+      mensaje: anterior ? `CBU/Alias: ${anterior} → ${cbu}` : `Cargó su CBU/Alias: ${cbu}`,
+      tipo: 'aviso',
+      url: '/dashboard/empleados',
+    }).catch(() => {})
+  }
   return NextResponse.json({ cbu_alias: cbu })
 }
