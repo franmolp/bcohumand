@@ -20,4 +20,4 @@ async function correr(req: NextRequest) {
 
 export const POST = correr
 export const GET = correr
-export const maxDuration = 60
+export const maxDuration = 300
