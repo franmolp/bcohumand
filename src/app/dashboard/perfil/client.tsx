@@ -12,6 +12,7 @@ interface PerfilData {
   nombre: string
   email: string
   telefono: string | null
+  cbu_alias?: string | null
   dni: string | null
   fecha_nacimiento: string | null
   estado_cuenta: string
@@ -187,6 +188,7 @@ export default function PerfilClient({ user }: { user: SessionUser }) {
               <InfoRow label="Email"               value={perfil?.email} />
               <InfoRow label="Teléfono"            value={perfil?.telefono} />
               <InfoRow label="DNI"                 value={perfil?.dni} />
+              <InfoRow label="CBU/Alias"           value={perfil?.cbu_alias} />
               <InfoRow label="Fecha de Nacimiento" value={fmtFecha(perfil?.fecha_nacimiento ?? null)} />
               {vacRestantes !== null && (
                 <div className="py-2.5">

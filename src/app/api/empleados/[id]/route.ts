@@ -26,7 +26,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
   try {
     const body = await request.json()
-    const { nombre, email, equipo_id, rol_id, telefono, dni, fecha_nacimiento, reloj, password, estado_cuenta, usuario, usa_bco_turnos } = body
+    const { nombre, email, equipo_id, rol_id, telefono, dni, fecha_nacimiento, reloj, password, estado_cuenta, usuario, usa_bco_turnos, cbu_alias } = body
 
     const updates: Record<string, unknown> = {}
     if (nombre !== undefined) updates.nombre = nombre
@@ -35,6 +35,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (rol_id !== undefined) updates.rol_id = rol_id
     if (telefono !== undefined) updates.telefono = telefono
     if (dni !== undefined) updates.dni = dni
+    if (cbu_alias !== undefined) updates.cbu_alias = String(cbu_alias ?? '').trim() || null
     if (fecha_nacimiento !== undefined) updates.fecha_nacimiento = fecha_nacimiento || null
     if (reloj !== undefined) updates.reloj = reloj
     if (estado_cuenta !== undefined) updates.estado_cuenta = estado_cuenta
@@ -55,6 +56,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     let { data, error } = await guardar(updates)
     // Sin bco_turnos.sql: se guarda sin el interruptor
     if (error && /usa_bco_turnos/.test(error.message)) { delete updates.usa_bco_turnos; ({ data, error } = await guardar(updates)) }
+    if (error && /cbu_alias/.test(error.message)) return NextResponse.json({ error: 'Falta correr supabase/cbu_alias.sql para guardar el CBU/Alias' }, { status: 500 })
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 })

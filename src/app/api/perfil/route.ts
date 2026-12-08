@@ -46,8 +46,12 @@ export async function GET() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const asignadas = (configRes.data as any)?.dias_vacaciones ?? VACACIONES_DEFAULT
 
+  // CBU/Alias aparte: si todavía no se corrió cbu_alias.sql, el perfil se ve igual
+  const { data: cbu } = await supabase.from('usuarios').select('cbu_alias').eq('id', session.id).maybeSingle()
+
   return NextResponse.json({
     ...userRes.data,
+    cbu_alias: (cbu as { cbu_alias?: string | null } | null)?.cbu_alias ?? null,
     vacaciones_usadas: usadas,
     vacaciones_total: asignadas,
   })

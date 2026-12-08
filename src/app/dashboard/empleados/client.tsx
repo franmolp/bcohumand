@@ -2,13 +2,14 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { Button, Input, Select, Spinner, Modal, Toast, Confirm } from '@/components/ui'
+import CampoFecha from '@/components/CampoFecha'
 import { IconPlus, IconSearch, IconEdit, IconAlertCircle, IconRefresh, IconArchive, IconLock, IconLockOpen, IconUsers, IconBell } from '@/components/ui/Icons'
 
 interface Equipo { id: number; nombre: string }
 interface Rol { id: number; nombre: string }
 interface Empleado {
   id: string; usuario: string; reloj: string | null; nombre: string; email: string
-  estado_cuenta: string; foto_perfil?: string | null; telefono: string | null; dni: string | null
+  estado_cuenta: string; foto_perfil?: string | null; telefono: string | null; dni: string | null; cbu_alias?: string | null
   fecha_nacimiento: string | null; ultimo_login: string | null; usa_bco_turnos?: boolean
   ultimo_acceso: string | null; ultimo_dispositivo: string | null
   equipo: Equipo | null; rol: Rol | null
@@ -27,7 +28,7 @@ function EmpAvatar({ emp, size }: { emp: Empleado; size: number }) {
   )
 }
 
-const blank = { nombre: '', email: '', usuario: '', telefono: '', dni: '', fecha_nacimiento: '', reloj: '', password: '', equipo_id: '', rol_id: '2', usa_bco_turnos: true }
+const blank = { nombre: '', email: '', usuario: '', telefono: '', dni: '', cbu_alias: '', fecha_nacimiento: '', reloj: '', password: '', equipo_id: '', rol_id: '2', usa_bco_turnos: true }
 
 export default function EmpleadosClient() {
   const [list, setList] = useState<Empleado[]>([])
@@ -69,7 +70,7 @@ export default function EmpleadosClient() {
 
   function openNew() { setForm(blank); setEditId(null); setError(''); setModal(true) }
   function openEdit(e: Empleado) {
-    setForm({ nombre: e.nombre, email: e.email, usuario: e.usuario || '', telefono: e.telefono || '', dni: e.dni || '', fecha_nacimiento: e.fecha_nacimiento?.split('T')[0] || '', reloj: e.reloj || '', password: '', equipo_id: e.equipo?.id?.toString() || '', rol_id: e.rol?.id?.toString() || '2' , usa_bco_turnos: e.usa_bco_turnos ?? true })
+    setForm({ nombre: e.nombre, email: e.email, usuario: e.usuario || '', telefono: e.telefono || '', dni: e.dni || '', cbu_alias: e.cbu_alias || '', fecha_nacimiento: e.fecha_nacimiento?.split('T')[0] || '', reloj: e.reloj || '', password: '', equipo_id: e.equipo?.id?.toString() || '', rol_id: e.rol?.id?.toString() || '2' , usa_bco_turnos: e.usa_bco_turnos ?? true })
     setEditId(e.id); setError(''); setModal(true)
   }
 
@@ -82,6 +83,7 @@ export default function EmpleadosClient() {
   async function save() {
     setError(''); setSaving(true)
     if (!editId && !form.password) { setError('Contraseña requerida'); setSaving(false); return }
+    if (!editId && !form.cbu_alias.trim()) { setError('El CBU/Alias es obligatorio'); setSaving(false); return }
     if (form.email && !form.email.includes('@')) { setError('El email debe contener @'); setSaving(false); return }
     if (form.password && form.password.length < 6) { setError('La contraseña debe tener al menos 6 caracteres'); setSaving(false); return }
     const cleanTel = form.telefono.replace(/[\s-]/g, '')
@@ -92,6 +94,7 @@ export default function EmpleadosClient() {
       usuario:   form.usuario.toLowerCase().trim(),
       telefono:  cleanTel || null,
       dni:       cleanDni || null,
+      cbu_alias: form.cbu_alias.trim(),
       equipo_id: form.equipo_id ? +form.equipo_id : null,
       rol_id:    form.rol_id ? +form.rol_id : 2,
     }
@@ -316,8 +319,12 @@ export default function EmpleadosClient() {
             <Input label="Teléfono" value={form.telefono} onChange={f('telefono')} placeholder="2216044653" />
             <Input label="DNI" value={form.dni} onChange={f('dni')} placeholder="36778408" />
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Input label="Nacimiento" type="date" value={form.fecha_nacimiento} onChange={f('fecha_nacimiento')} />
+          <Input label="CBU/Alias" value={form.cbu_alias} onChange={f('cbu_alias')} placeholder="CBU de 22 números o alias" required={!editId} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="min-w-0">
+              <label className="block text-[13px] font-medium text-[var(--text-sub)] mb-1.5">Nacimiento</label>
+              <CampoFecha value={form.fecha_nacimiento} onChange={v => setForm({ ...form, fecha_nacimiento: v })} />
+            </div>
             <Input label="ID Reloj" value={form.reloj} onChange={f('reloj')} placeholder="HIKVISION" />
           </div>
           <Input label={editId ? 'Nueva contraseña (vacío = sin cambio)' : 'Contraseña'} type="password" value={form.password} onChange={f('password')} placeholder={editId ? '••••••' : 'Contraseña'} required={!editId} />

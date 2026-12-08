@@ -35,8 +35,13 @@ export async function GET(request: NextRequest) {
   return query
   }
   // Con bco_turnos.sql trae también el interruptor "Usa BCO Turnos"
-  let { data, error } = await armar(CAMPOS + ', usa_bco_turnos')
-  if (error && /usa_bco_turnos/.test(error.message)) ({ data, error } = await armar(CAMPOS))
+  // Con bco_turnos.sql y cbu_alias.sql trae también esas columnas; si falta alguna, sin ella
+  let extras = ['usa_bco_turnos', 'cbu_alias']
+  let { data, error } = await armar([CAMPOS, ...extras].join(', '))
+  while (error && extras.some(c => error!.message.includes(c))) {
+    extras = extras.filter(c => !error!.message.includes(c))
+    ;({ data, error } = await armar([CAMPOS, ...extras].join(', ')))
+  }
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 })
@@ -49,10 +54,13 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
-    const { usuario, nombre, email, equipo_id, rol_id, telefono, dni, fecha_nacimiento, reloj, password, usa_bco_turnos } = body
+    const { usuario, nombre, email, equipo_id, rol_id, telefono, dni, fecha_nacimiento, reloj, password, usa_bco_turnos, cbu_alias } = body
 
     if (!nombre || !email || !password) {
       return NextResponse.json({ error: 'Nombre, email y contraseña son requeridos' }, { status: 400 })
+    }
+    if (!String(cbu_alias ?? '').trim()) {
+      return NextResponse.json({ error: 'El CBU/Alias es obligatorio' }, { status: 400 })
     }
 
     const { data: existing } = await supabase
@@ -77,6 +85,7 @@ export async function POST(request: NextRequest) {
         rol_id: rol_id || 2,
         telefono: telefono || null,
         dni: dni || null,
+        cbu_alias: String(cbu_alias).trim(),
         fecha_nacimiento: fecha_nacimiento || null,
         ...(usa_bco_turnos === false ? { usa_bco_turnos: false } : {}),
         reloj: reloj || null,
@@ -88,6 +97,7 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (error) {
+      if (/cbu_alias/.test(error.message)) return NextResponse.json({ error: 'Falta correr supabase/cbu_alias.sql para guardar el CBU/Alias' }, { status: 500 })
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
