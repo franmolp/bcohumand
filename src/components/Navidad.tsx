@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 
 // ─── Decoración navideña en el inicio ─────────────────────────────────────────
-// Una guirnalda de pino con lucecitas y bolitas arriba del inicio, con "Felices fiestas".
+// Una guirnalda de pino con lucecitas y bolitas arriba del inicio.
 // Va dentro de la página (no flota encima): nunca tapa títulos ni botones.
 // Se ve hasta el 31/12/2026 a las 00:00 (hora argentina) y después desaparece sola.
 // Todo dibujado en SVG (sin emojis). Respeta "reducir movimiento".
@@ -47,10 +47,6 @@ export default function Navidad() {
         @media (prefers-reduced-motion: reduce) { .hn-bola, .hn-luz { animation: none } }
       `}</style>
       <div className="flex">{Array.from({ length: 24 }, (_, i) => <Tramo key={i} i={i} />)}</div>
-      <span className="absolute right-4 lg:right-6 bottom-1 inline-flex items-center gap-1.5 h-7 px-3 rounded-full bg-white text-[12.5px] font-bold text-[#764ba2] shadow-sm">
-        <svg width="13" height="13" viewBox="0 0 24 24"><path d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z" fill="#d9a441" /></svg>
-        Felices fiestas
-      </span>
     </div>
   )
 }
