@@ -350,9 +350,9 @@ function AjustesEquipos() {
       const res = await fetch('/api/cron/puestos-disponibles-semana', { method: 'POST' })
       const d = await res.json()
       if (!res.ok) { setToast(d.error ?? 'Error al enviar'); return }
-      const conHuecos = (d.resultados ?? []).filter((r: { huecos: number }) => r.huecos > 0)
+      const conHuecos = (d.resultados ?? []).filter((r: { huecos: number; notificados: number }) => r.huecos > 0 && r.notificados > 0)
       setToast(conHuecos.length > 0
-        ? `Aviso enviado a ${conHuecos.map((r: { equipo: string }) => r.equipo).join(', ')}`
+        ? `Aviso enviado a ${conHuecos.map((r: { equipo: string; notificados: number }) => `${r.equipo} (${r.notificados} ${r.notificados === 1 ? 'persona' : 'personas'})`).join(', ')}`
         : 'No hay puestos libres la próxima semana en ningún equipo — no se envió nada')
     } finally { setNotificando(false) }
   }

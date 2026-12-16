@@ -3,7 +3,7 @@ import { getSession } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { limitesPorFecha } from '@/lib/horario-especial'
 import { tipoRecurso, defaultCapacity, findGapsForDay, ocupacionDelDia, decomponerGap, minGapParaEquipo } from '@/lib/gaps'
-import { getEquiposHabilitadosPuestos } from '@/lib/puestos'
+import { getEquiposHabilitadosPuestos, getPuestosDisponibles } from '@/lib/puestos'
 import { getAusenciasOcupacion } from '@/lib/ausencias'
 import { crearNotificaciones, getUserIdsByEquipo } from '@/lib/notificaciones'
 
@@ -18,7 +18,7 @@ function puedeAprobar(rol: string): boolean {
 }
 
 // Por cada equipo habilitado por el admin, si hay puestos libres para la semana que viene
-// (lunes a sábado), avisa a todo el equipo. Si no hay nada, no manda nada.
+// (lunes a sábado), avisa solo a quienes pueden pedir alguno. Si no hay nada, no manda nada.
 async function enviarAvisoSemanal() {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
   const dow = new Date(today + 'T12:00:00Z').getUTCDay() // 0=Dom..6=Sáb
@@ -85,7 +85,14 @@ async function enviarAvisoSemanal() {
     // Días de la semana sin ningún turno cargado no generan huecos (sin datos, no se avisa por error)
     if (huecosTotal === 0) { resultados.push({ equipo: equipo.nombre, huecos: 0, notificados: 0 }); continue }
 
-    const destinatarios = await getUserIdsByEquipo(equipo.nombre)
+    // Solo a quien de verdad puede pedir algo esa semana (mismo cálculo que su pantalla: sin pisarse con su turno,
+    // huecos cortos solo si están pegados a su turno, sin lo que ya pidió)
+    const todos = await getUserIdsByEquipo(equipo.nombre)
+    const destinatarios: string[] = []
+    for (const id of todos) {
+      const r = await getPuestosDisponibles(id, equipo.nombre).catch(() => null)
+      if (r && 'puestos' in r && r.puestos.some(p => p.fecha >= lunes && p.fecha <= sabado && p.mi_solicitud === 'none')) destinatarios.push(id)
+    }
     if (destinatarios.length > 0) {
       await crearNotificaciones(destinatarios, {
         titulo: 'Hay turnos vacantes para esta semana',
