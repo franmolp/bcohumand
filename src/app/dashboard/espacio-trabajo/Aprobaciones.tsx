@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Spinner, Confirm } from '@/components/ui'
 import { IconCheck, IconX, IconRefresh, IconClock, IconSettings, IconBell, IconTrash } from '@/components/ui/Icons'
 import { fmtFechaLarga } from '@/lib/fecha'
+import CampoFecha, { textoFecha } from '@/components/CampoFecha'
 
 interface Solicitud {
   id: string
@@ -396,6 +397,8 @@ function AjustesEquipos() {
         </div>
       </div>
 
+      <HorariosEspeciales onToast={setToast} />
+
       <div className="bg-white rounded-2xl border border-[var(--border)] p-4">
         <div className="flex items-center gap-2 mb-1.5">
           <IconBell size={15} className="text-[var(--text-muted)]" />
@@ -417,6 +420,57 @@ function AjustesEquipos() {
           {toast}
         </div>
       )}
+    </div>
+  )
+}
+
+// Horario especial del local un día (ej. Jue 24 Dic hasta las 18:00): ese día no se ofrecen mesas fuera de ese horario
+type Especial = { fecha: string; desde: string; hasta: string }
+const HORAS = Array.from({ length: (23 - 7) * 2 + 1 }, (_, i) => `${String(7 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`)
+function HorariosEspeciales({ onToast }: { onToast: (t: string) => void }) {
+  const [lista, setLista] = useState<Especial[]>([])
+  const [nuevo, setNuevo] = useState<Especial>({ fecha: '', desde: '09:00', hasta: '18:00' })
+  const [guardando, setGuardando] = useState(false)
+  const [hoy] = useState(() => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10))
+  useEffect(() => {
+    fetch('/api/puestos-disponibles/config').then(r => r.json()).then(d => setLista(d.especiales ?? [])).catch(() => {})
+  }, [])
+  async function guardar(dias: Especial[]) {
+    setGuardando(true)
+    try {
+      const res = await fetch('/api/puestos-disponibles/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ especiales: dias }) })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) { onToast(d.error ?? 'Error al guardar'); return }
+      setLista(d.especiales ?? dias); setNuevo({ fecha: '', desde: '09:00', hasta: '18:00' }); onToast('Horario especial guardado')
+    } finally { setGuardando(false) }
+  }
+  const valido = !!nuevo.fecha && nuevo.desde < nuevo.hasta
+  const sel = 'w-full min-w-0 border border-[var(--border)] rounded-xl px-2 py-2 text-[13px] bg-white'
+  return (
+    <div className="bg-white rounded-2xl border border-[var(--border)] p-4">
+      <div className="flex items-center gap-2 mb-1.5">
+        <IconClock size={15} className="text-[var(--text-muted)]" />
+        <p className="text-[13px] font-semibold text-[var(--text)]">Horarios especiales del local</p>
+      </div>
+      <p className="text-[12px] text-[var(--text-muted)] mb-3">
+        Días que el local abre o cierra en otro horario (ej. 24 de Diciembre hasta las 18:00). Ese día no se ofrecen mesas ni boxes fuera de ese horario.
+      </p>
+      {lista.filter(x => x.fecha >= hoy).map(x => (
+        <div key={x.fecha} className="flex items-center gap-2 py-2 border-b border-gray-50">
+          <span className="text-[13px] text-[var(--text)] flex-1">{textoFecha(x.fecha)}</span>
+          <span className="text-[13px] text-[var(--text-muted)]">{x.desde} a {x.hasta}</span>
+          <button onClick={() => guardar(lista.filter(y => y.fecha !== x.fecha))} disabled={guardando} aria-label="Quitar" className="p-1.5 text-gray-400 hover:text-red-500 cursor-pointer"><IconTrash size={15} /></button>
+        </div>
+      ))}
+      <div className="grid grid-cols-2 gap-2 mt-3">
+        <div className="col-span-2"><CampoFecha value={nuevo.fecha} min={hoy} onChange={v => setNuevo({ ...nuevo, fecha: v })} /></div>
+        <label className="text-[11px] text-[var(--text-muted)]">Abre<select value={nuevo.desde} onChange={e => setNuevo({ ...nuevo, desde: e.target.value })} className={sel}>{HORAS.map(h => <option key={h}>{h}</option>)}</select></label>
+        <label className="text-[11px] text-[var(--text-muted)]">Cierra<select value={nuevo.hasta} onChange={e => setNuevo({ ...nuevo, hasta: e.target.value })} className={sel}>{HORAS.map(h => <option key={h}>{h}</option>)}</select></label>
+      </div>
+      <button onClick={() => guardar([...lista.filter(y => y.fecha !== nuevo.fecha), nuevo])} disabled={!valido || guardando}
+        className="w-full mt-3 py-2.5 bg-[image:var(--gradient)] text-white rounded-xl text-[13px] font-semibold cursor-pointer disabled:opacity-50">
+        {guardando ? 'Guardando…' : 'Agregar horario especial'}
+      </button>
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { limitesPorFecha } from '@/lib/horario-especial'
 import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -61,7 +62,7 @@ export async function GET(req: NextRequest) {
   const minGap = minGapParaEquipo(equipoRow.nombre)
   const piso = Math.min(minGap, MIN_GAP_CONTIGUO)
   // Igual que la vista de disponibles: huecos sobre la ocupación real (base + aprobados, unidos por persona)
-  const gapsLibres = findGapsForDay(ocupacionDelDia(shiftsDia, aprobados.map(s => ({ usuario_id: s.usuario_id, inicio: hm(s.hora_inicio), fin: hm(s.hora_fin) }))), capacity, piso)
+  const gapsLibres = findGapsForDay(ocupacionDelDia(shiftsDia, aprobados.map(s => ({ usuario_id: s.usuario_id, inicio: hm(s.hora_inicio), fin: hm(s.hora_fin) }))), capacity, piso, (await limitesPorFecha()).get(fecha))
 
   const ofrecidos: { inicio: string; fin: string; turno: string | null; lane: number }[] = []
   for (const g of gapsLibres) {

@@ -5,6 +5,7 @@
 // - compensacion: no viene el día fecha_inicio, y el día fecha_compensacion se le suman las horas pedidas
 //   (si ese día ya trabajaba de 15 a 20 y pide de 9 a 20, se le suma de 9 a 15).
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { limitesPorFecha } from '@/lib/horario-especial'
 import { defaultCapacity, findGapsForDay, isMasajistaODepiladora, isPeluqueria, isRecepcion, ocupacionDelDia, toMin, minToStr } from '@/lib/gaps'
 import { getAusenciasOcupacion } from '@/lib/ausencias'
 
@@ -63,7 +64,7 @@ export async function evaluarCambio(s: Sol): Promise<{ posible: boolean; mensaje
   // Mismo día: los puestos aprobados de quien pide también se liberan (cambia todo su horario de ese día).
   const aprobados = (pue.data ?? []).filter(p => s.subtipo_horario === 'compensacion' || p.usuario_id !== s.usuario_id)
     .map(p => ({ usuario_id: p.usuario_id as string, inicio: hm(p.hora_inicio), fin: hm(p.hora_fin) }))
-  const libres = findGapsForDay(ocupacionDelDia(delEquipo, aprobados), capacidad, 1)
+  const libres = findGapsForDay(ocupacionDelDia(delEquipo, aprobados), capacidad, 1, (await limitesPorFecha()).get(d.dia))
   const piezas = tramosNuevos(s, d, propios)
   if (!piezas.length) return { posible: true, mensaje: `${fmt(d.dia)[0].toUpperCase()}${fmt(d.dia).slice(1)} ya trabaja en ese horario: no hace falta lugar extra.` }
   const falta = piezas.find(p => !libres.some(g => g.start <= p.start && g.end >= p.end))

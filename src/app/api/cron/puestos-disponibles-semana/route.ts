@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { limitesPorFecha } from '@/lib/horario-especial'
 import { tipoRecurso, defaultCapacity, findGapsForDay, ocupacionDelDia, decomponerGap, minGapParaEquipo } from '@/lib/gaps'
 import { getEquiposHabilitadosPuestos } from '@/lib/puestos'
 import { getAusenciasOcupacion } from '@/lib/ausencias'
@@ -71,10 +72,11 @@ async function enviarAvisoSemanal() {
 
     let huecosTotal = 0
     const minGap = minGapParaEquipo(equipo.nombre)
+    const especiales = await limitesPorFecha()
 
     for (const [fecha, shiftsDia] of turnosPorFecha.entries()) {
       // Sobre la ocupación real (turnos base + puestos aprobados, unidos por persona)
-      const gapsLibres = findGapsForDay(ocupacionDelDia(shiftsDia, aprobadosPorFecha.get(fecha) ?? []), capacity, minGap)
+      const gapsLibres = findGapsForDay(ocupacionDelDia(shiftsDia, aprobadosPorFecha.get(fecha) ?? []), capacity, minGap, especiales.get(fecha))
       for (const gap of gapsLibres) {
         huecosTotal += decomponerGap(gap, tipo, minGap).length
       }

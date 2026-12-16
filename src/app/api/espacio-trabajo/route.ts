@@ -3,6 +3,7 @@ import { getSession } from '@/lib/auth'
 import { supabase } from '@/lib/supabase'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { toMin, UNIR_TURNOS_HASTA_MIN } from '@/lib/gaps'
+import { getHorariosEspeciales } from '@/lib/horario-especial'
 import { getAusenciasOcupacion } from '@/lib/ausencias'
 
 export const dynamic = 'force-dynamic'
@@ -92,7 +93,7 @@ export async function GET(req: NextRequest) {
   const solicitudesAprobadas = solicitudesRes.data ?? []
 
   if (horarios.length === 0 && solicitudesAprobadas.length === 0) {
-    return NextResponse.json({ turnos: [], ultimaImportacion, ultimaFichadas, capacidades: {}, diasCerrados })
+    return NextResponse.json({ turnos: [], ultimaImportacion, ultimaFichadas, capacidades: {}, diasCerrados, especiales: await especialesDe() })
   }
 
   // Two separate queries — avoid FK join which can fail silently
@@ -218,5 +219,10 @@ export async function GET(req: NextRequest) {
     capacidades[name] = capacidadesOverride[name] ?? defaultCapacity(name)
   }
 
-  return NextResponse.json({ turnos: turnosLibres, ultimaImportacion, ultimaFichadas, capacidades, diasCerrados })
+  return NextResponse.json({ turnos: turnosLibres, ultimaImportacion, ultimaFichadas, capacidades, diasCerrados, especiales: await especialesDe() })
+}
+
+// Horarios especiales del local (fecha → desde/hasta en minutos) para las mesas libres de la vista
+async function especialesDe() {
+  return Object.fromEntries((await getHorariosEspeciales().catch(() => [])).map(x => [x.fecha, { inicio: toMin(x.desde), fin: toMin(x.hasta) }]))
 }

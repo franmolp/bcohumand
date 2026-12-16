@@ -3,6 +3,7 @@ import { getSession } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getEquiposHabilitadosPuestos, setEquiposHabilitadosPuestos } from '@/lib/puestos'
 import { tipoRecurso } from '@/lib/gaps'
+import { getHorariosEspeciales, setHorariosEspeciales } from '@/lib/horario-especial'
 
 function esAdmin(rol: string): boolean {
   return rol === 'admin' || rol === 'Admin'
@@ -14,9 +15,10 @@ export async function GET() {
   if (!esAdmin(session.rol)) return NextResponse.json({ error: 'Prohibido' }, { status: 403 })
 
   try {
-    const [{ data: equipos, error }, habilitados] = await Promise.all([
+    const [{ data: equipos, error }, habilitados, especiales] = await Promise.all([
       supabaseAdmin.from('equipos').select('id, nombre').order('nombre'),
       getEquiposHabilitadosPuestos(),
+      getHorariosEspeciales().catch(() => []),
     ])
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
@@ -27,7 +29,7 @@ export async function GET() {
       habilitado: habilitados.includes(e.id as number),
     }))
 
-    return NextResponse.json({ equipos: lista })
+    return NextResponse.json({ equipos: lista, especiales })
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Error inesperado' }, { status: 500 })
   }
@@ -38,7 +40,9 @@ export async function PUT(req: NextRequest) {
   if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
   if (!esAdmin(session.rol)) return NextResponse.json({ error: 'Prohibido' }, { status: 403 })
 
-  const body = await req.json().catch(() => ({})) as { equipoIds?: number[] }
+  const body = await req.json().catch(() => ({})) as { equipoIds?: number[]; especiales?: unknown[] }
+  // Horarios especiales del local (ej. 24/12 hasta las 18:00)
+  if (Array.isArray(body.especiales)) return NextResponse.json({ ok: true, especiales: await setHorariosEspeciales(body.especiales) })
   if (!Array.isArray(body.equipoIds) || body.equipoIds.some(id => typeof id !== 'number')) {
     return NextResponse.json({ error: 'Datos inválidos' }, { status: 400 })
   }

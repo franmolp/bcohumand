@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { limitesPorFecha } from '@/lib/horario-especial'
 import { defaultCapacity, findGapsForDay, ocupacionDelDia, toMin, minToStr, overlaps, conArticulo, minGapParaEquipo, MIN_GAP_CONTIGUO, esContiguoAturno } from '@/lib/gaps'
 import { fmtFechaLarga } from '@/lib/fecha'
 import { resolverAccesoPuestos } from '@/lib/puestos'
@@ -81,7 +82,7 @@ export async function POST(req: NextRequest) {
   const piso = Math.min(minGap, MIN_GAP_CONTIGUO)
   const ocupacion = ocupacionDelDia(shiftsDia, solicitudesExistentes.filter(s => s.estado === 'approved')
     .map(s => ({ usuario_id: s.usuario_id, inicio: s.hora_inicio.slice(0, 5), fin: s.hora_fin.slice(0, 5) })))
-  const gapsLibres = findGapsForDay(ocupacion, capacity, piso)
+  const gapsLibres = findGapsForDay(ocupacion, capacity, piso, (await limitesPorFecha()).get(fecha))
   const lanesDisponibles = [...new Set(
     gapsLibres.filter(g => g.start <= start && g.end >= end).map(g => g.lane)
   )]

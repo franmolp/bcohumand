@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { limitesPorFecha } from '@/lib/horario-especial'
 import { tipoRecurso, defaultCapacity, findGapsForDay, toMin, minToStr, overlaps, ocupacionDelDia, decomponerGap, minGapParaEquipo, MIN_GAP_CONTIGUO, contiguidadConTurno, turnosDeTipo, type TipoContiguidad } from '@/lib/gaps'
 import { getAusenciasOcupacion } from '@/lib/ausencias'
 
@@ -175,6 +176,7 @@ export async function getPuestosDisponibles(
   // equipo; los que caen en [MIN_GAP_CONTIGUO, minGap) solo a quien tenga un turno
   // pegado. Para masajistas minGap ya es 60, así que no hay banda "corta" (sin cambio).
   const piso = Math.min(minGap, MIN_GAP_CONTIGUO)
+  const especiales = await limitesPorFecha()
 
   for (const [fecha, shiftsDia] of turnosPorFecha.entries()) {
     if (diasCerrados.has(fecha)) continue // feriado / local cerrado: no se ofrecen puestos
@@ -182,7 +184,7 @@ export async function getPuestosDisponibles(
     // Huecos sobre la ocupación real: turnos base + puestos aprobados, unidos por persona
     const ocupacion = ocupacionDelDia(shiftsDia, solicitudesDia.filter(s => s.estado === 'approved')
       .map(s => ({ usuario_id: s.usuario_id, inicio: s.hora_inicio.slice(0, 5), fin: s.hora_fin.slice(0, 5) })))
-    const gapsLibres = findGapsForDay(ocupacion, capacity, piso)
+    const gapsLibres = findGapsForDay(ocupacion, capacity, piso, especiales.get(fecha))
 
     // "Turnos propios" para no ofrecer huecos que se pisen: los reales de Fresha
     // más los puestos que ya me aprobaron ese mismo día — si no, después de que

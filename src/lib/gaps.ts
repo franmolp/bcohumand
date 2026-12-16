@@ -206,8 +206,11 @@ export function ocupacionDelDia(
 export function findGapsForDay<T extends { inicio: string; fin: string }>(
   shifts: T[],
   capacity: number,
-  minGapMinutos: number = MIN_GAP_MINUTOS
+  minGapMinutos: number = MIN_GAP_MINUTOS,
+  // Horario especial del local ese día (ej. 24/12 hasta las 18:00); sin él, de 09:00 a 20:00
+  limites?: { inicio: number; fin: number } | null
 ): { lane: number; start: number; end: number }[] {
+  const INI = limites?.inicio ?? GANTT_START, FIN = limites?.fin ?? GANTT_END
   const withLanes = assignLanes(shifts)
   const usedLanes = withLanes.length > 0 ? Math.max(...withLanes.map(t => t.lane)) + 1 : 0
   const totalLanes = Math.max(capacity > 0 ? capacity : 0, usedLanes)
@@ -215,7 +218,7 @@ export function findGapsForDay<T extends { inicio: string; fin: string }>(
   // Tramos del día con cupo real (ocupación < capacidad). Si no hay capacidad
   // definida (<=0) no recortamos nada y se comporta como antes.
   const conCupo = capacity > 0
-    ? tramosConCupo(shifts.map(s => ({ inicio: toMin(s.inicio), fin: toMin(s.fin) })), capacity, GANTT_START, GANTT_END)
+    ? tramosConCupo(shifts.map(s => ({ inicio: toMin(s.inicio), fin: toMin(s.fin) })), capacity, INI, FIN)
     : null
 
   const result: { lane: number; start: number; end: number }[] = []
@@ -238,14 +241,14 @@ export function findGapsForDay<T extends { inicio: string; fin: string }>(
       .filter(t => t.lane === lane)
       .sort((a, b) => toMin(a.inicio) - toMin(b.inicio))
 
-    let cursor = GANTT_START
+    let cursor = INI
     for (const shift of laneShifts) {
       const s = toMin(shift.inicio)
       const e = toMin(shift.fin)
-      if (s - cursor >= minGapMinutos) pushGap(lane, cursor, s)
+      if (Math.min(s, FIN) - cursor >= minGapMinutos) pushGap(lane, cursor, Math.min(s, FIN))
       cursor = Math.max(cursor, e)
     }
-    if (GANTT_END - cursor >= minGapMinutos) pushGap(lane, cursor, GANTT_END)
+    if (FIN - cursor >= minGapMinutos) pushGap(lane, cursor, FIN)
   }
 
   return result

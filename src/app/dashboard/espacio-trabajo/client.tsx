@@ -21,7 +21,9 @@ interface ApiResponse {
   ultimaImportacion: string | null
   capacidades: Record<string, number>
   diasCerrados?: Record<string, string | null>
+  especiales?: Record<string, Lim>
 }
+type Lim = { inicio: number; fin: number }
 
 // ── ISO week helpers ──────────────────────────────────────────────────────────
 function isoWeekOf(dateStr: string): { year: number; week: number } {
@@ -134,13 +136,15 @@ function tramosConCupo(intervalos: { inicio: number; fin: number }[], capacity: 
   return tramos
 }
 
-function findGaps(shifts: Turno[], capacity: number, minGap: number = MIN_GAP): { lane: number; gaps: { start: number; end: number }[] }[] {
+function findGaps(shifts: Turno[], capacity: number, minGap: number = MIN_GAP, lim?: Lim): { lane: number; gaps: { start: number; end: number }[] }[] {
+  // Horario especial del local ese día (ej. 24/12 hasta las 18:00)
+  const INI = lim?.inicio ?? GANTT_START, FIN = lim?.fin ?? GANTT_END
   const withLanes = assignLanes(shifts)
   const usedLanes = withLanes.length > 0 ? Math.max(...withLanes.map(t => t.lane)) + 1 : 0
   const totalLanes = Math.max(capacity > 0 ? capacity : 0, usedLanes)
 
   const conCupo = capacity > 0
-    ? tramosConCupo(shifts.map(s => ({ inicio: toMin(s.inicio), fin: toMin(s.fin) })), capacity, GANTT_START, GANTT_END)
+    ? tramosConCupo(shifts.map(s => ({ inicio: toMin(s.inicio), fin: toMin(s.fin) })), capacity, INI, FIN)
     : null
 
   const result: { lane: number; gaps: { start: number; end: number }[] }[] = []
@@ -151,15 +155,15 @@ function findGaps(shifts: Turno[], capacity: number, minGap: number = MIN_GAP): 
       .sort((a, b) => toMin(a.inicio) - toMin(b.inicio))
 
     const crudos: { start: number; end: number }[] = []
-    let cursor = GANTT_START
+    let cursor = INI
 
     for (const shift of laneShifts) {
-      const s = toMin(shift.inicio)
+      const s = Math.min(toMin(shift.inicio), FIN)
       const e = toMin(shift.fin)
       if (s - cursor >= minGap) crudos.push({ start: cursor, end: s })
       cursor = Math.max(cursor, e)
     }
-    if (GANTT_END - cursor >= minGap) crudos.push({ start: cursor, end: GANTT_END })
+    if (FIN - cursor >= minGap) crudos.push({ start: cursor, end: FIN })
 
     // Recorta cada hueco a los tramos con cupo real (si hay capacidad definida).
     const gaps: { start: number; end: number }[] = []
@@ -355,14 +359,15 @@ function GanttSection({ equipo, capacity, shifts, selectedDate }: {
 }
 
 // ── Available slots section ───────────────────────────────────────────────────
-function AvailableSection({ equipo, capacity, shifts, selectedDate }: {
+function AvailableSection({ equipo, capacity, shifts, selectedDate, lim }: {
+  lim?: Lim
   equipo: string
   capacity: number
   shifts: Turno[]
   selectedDate: string
 }) {
   const dayShifts = shifts.filter(t => t.fecha === selectedDate)
-  const laneGaps = findGaps(dayShifts, capacity, minGapDe(equipo))
+  const laneGaps = findGaps(dayShifts, capacity, minGapDe(equipo), lim)
 
   if (laneGaps.length === 0) return null
 
@@ -390,7 +395,8 @@ function AvailableSection({ equipo, capacity, shifts, selectedDate }: {
 }
 
 // ── Week day chips (6 fixed chips for loaded week) ───────────────────────────
-function WeekDayChips({ dates, selectedDate, todayStr, onSelect, turnos, capacidades, diasCerrados = {}, soloManicuras = false }: {
+function WeekDayChips({ dates, selectedDate, todayStr, onSelect, turnos, capacidades, diasCerrados = {}, soloManicuras = false, especiales = {} }: {
+  especiales?: Record<string, Lim>
   dates: string[]
   selectedDate: string
   todayStr: string
@@ -421,7 +427,7 @@ function WeekDayChips({ dates, selectedDate, todayStr, onSelect, turnos, capacid
               const eqShifts = dayTurnos.filter(t => t.equipo === eq)
               if (!eqShifts.length) continue
               if (peakConcurrent(eqShifts) > cap) isExcedido = true
-              if (findGaps(eqShifts, cap, minGapDe(eq)).length > 0) isLibre = true
+              if (findGaps(eqShifts, cap, minGapDe(eq), especiales[date]).length > 0) isLibre = true
             }
             dotColor = isExcedido ? 'bg-red-500' : isLibre ? 'bg-emerald-400' : 'bg-red-400'
             dotPing = isExcedido
@@ -569,7 +575,7 @@ export default function EspacioTrabajoClient({ user, isAdminOrEncargada }: { use
     if (!apiData) return false
     return groups.some(eq => {
       const dayShifts = apiData.turnos.filter(t => t.equipo === eq && t.fecha === selectedDate)
-      return findGaps(dayShifts, apiData.capacidades[eq] ?? 8, minGapDe(eq)).length > 0
+      return findGaps(dayShifts, apiData.capacidades[eq] ?? 8, minGapDe(eq), apiData.especiales?.[selectedDate]).length > 0
     })
   }, [apiData, groups, selectedDate])
 
@@ -626,6 +632,7 @@ export default function EspacioTrabajoClient({ user, isAdminOrEncargada }: { use
         turnos={apiData?.turnos ?? []}
         capacidades={apiData?.capacidades ?? {}}
         diasCerrados={apiData?.diasCerrados ?? {}}
+        especiales={apiData?.especiales ?? {}}
         soloManicuras={isCompras}
       />
 
@@ -709,6 +716,7 @@ export default function EspacioTrabajoClient({ user, isAdminOrEncargada }: { use
         <div className="space-y-3">
           {groups.map(equipo => (
             <AvailableSection
+              lim={apiData.especiales?.[selectedDate]}
               key={equipo}
               equipo={equipo}
               capacity={apiData.capacidades[equipo] ?? 8}
