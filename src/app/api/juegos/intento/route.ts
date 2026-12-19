@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getSession } from '@/lib/auth'
+import { juegosActivos } from '@/lib/juegos'
 
 type Estado = 'correct' | 'present' | 'absent'
 
@@ -32,6 +33,7 @@ function calcularResultado(guess: string, target: string): Estado[] {
 export async function POST(request: NextRequest) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+  if (!juegosActivos()) return NextResponse.json({ error: 'El Wordle ya terminó' }, { status: 410 })
 
   const { palabra } = await request.json()
   if (!palabra || typeof palabra !== 'string')

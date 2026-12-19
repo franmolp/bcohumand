@@ -9,6 +9,7 @@ import { IconHome, IconUsers, IconClipboard, IconLogout, IconBell, IconShoppingB
 import PhotoCropModal from '@/components/PhotoCropModal'
 import ImpersonarModal from '@/components/ImpersonarModal'
 import { esEquipoLimpieza } from '@/lib/limpieza'
+import { juegosActivos } from '@/lib/juegos'
 
 const allNav = [
   { href: '/dashboard',              label: 'Inicio',         icon: IconHome,        mobile: true },
@@ -64,6 +65,8 @@ export default function Navigation({ user, hasPedidosAccess = false, hasPuestosA
     if (i.admin && !isAdmin) return false
     if ((i as {limpieza?: boolean}).limpieza && !isAdmin && !esLimpieza) return false
     // Al equipo de limpieza se le ocultan módulos que no usa.
+    // Juegos (Wordle): se termina el 31/12 y desaparece del menú para todos
+    if (i.href === '/dashboard/juegos' && !juegosActivos()) return false
     if (esLimpieza && ['/dashboard/espacio-trabajo', '/dashboard/pedidos', '/dashboard/monotributo', '/dashboard/juegos'].includes(i.href)) return false
     // Monotributo: solo admin y empleadas habilitadas en Ajustes.
     if (i.href === '/dashboard/monotributo' && !isAdmin && !hasMonotributoAccess) return false

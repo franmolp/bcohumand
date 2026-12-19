@@ -8,6 +8,7 @@ import ListaPreciosCard from '@/components/ListaPreciosCard'
 import { getPuestosDisponibles } from '@/lib/puestos'
 import { getConcursoResumen } from '@/lib/concurso-google'
 import { esEquipoLimpieza } from '@/lib/limpieza'
+import { juegosActivos } from '@/lib/juegos'
 import LimpiezaHomeCard from '@/components/LimpiezaHomeCard'
 import InvitacionFijada, { type InvFijada } from '@/components/InvitacionFijada'
 import { fmtFechaLarga } from '@/lib/fecha'
@@ -476,13 +477,13 @@ export default async function EmpleadoDashboard({ session }: { session: SessionU
           Próximos eventos. El resto se oculta. */}
       {!esLimpieza && (<>
       {/* Wordle del día */}
-      <WordleCard
+      {juegosActivos() && <WordleCard
         tieneHoy={tieneHoy}
         revelado={revelado}
         resuelta={resuelta}
         posicionMes={posicionMes}
         mesNombre={mesNombre}
-      />
+      />}
 
       {/* Puestos libres — sólo manicura/masajes, y sólo si hay algo disponible */}
       {puestosDisponibles.length > 0 && (
