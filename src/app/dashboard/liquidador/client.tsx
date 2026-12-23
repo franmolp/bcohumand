@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { RecibosTab, EmployeeRecibosView } from './recibos'
+import { TransferenciasTab } from './transferencias'
 import { Spinner, Modal, Button, Input } from '@/components/ui'
 import { IconDollar, IconFileText, IconEdit, IconUpload, IconCheck, IconX } from '@/components/ui/Icons'
 import type { SessionUser } from '@/types'
@@ -470,7 +471,7 @@ function LiquidacionesTab() {
 // ─── Admin view ────────────────────────────────────────────────────────────────
 
 function AdminView() {
-  const [tab, setTab] = useState<'liquidaciones' | 'recibos'>('liquidaciones')
+  const [tab, setTab] = useState<'liquidaciones' | 'transferencias' | 'recibos'>('liquidaciones')
 
   return (
     <div className="py-4 fade-in">
@@ -482,15 +483,16 @@ function AdminView() {
       </div>
 
       <div className="flex bg-gray-100 rounded-xl p-0.5 mb-5">
-        {(['liquidaciones', 'recibos'] as const).map(t => (
+        {(['liquidaciones', 'transferencias', 'recibos'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)}
             className={`flex-1 py-2.5 text-[12px] lg:text-[13px] font-medium rounded-[10px] cursor-pointer transition-all capitalize ${tab === t ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500'}`}>
-            {t === 'liquidaciones' ? 'Liquidaciones' : 'Firmar recibos'}
+            {t === 'liquidaciones' ? 'Liquidaciones' : t === 'transferencias' ? 'Transferencias' : 'Firmar recibos'}
           </button>
         ))}
       </div>
 
       {tab === 'liquidaciones' && <LiquidacionesTab />}
+      {tab === 'transferencias' && <TransferenciasTab />}
       {tab === 'recibos'       && <RecibosTab />}
     </div>
   )
