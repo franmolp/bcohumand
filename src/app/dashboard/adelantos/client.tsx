@@ -24,6 +24,25 @@ type Adelanto = {
   created_at: string
   fecha_respuesta: string | null
   tipo: 'efectivo' | 'servicio'
+  cbu_alias?: string | null
+}
+
+// CBU/Alias del perfil, para saber a qué cuenta mandar el adelanto (con botón para copiarlo)
+function CbuAdelanto({ cbu }: { cbu?: string | null }) {
+  const [copiado, setCopiado] = useState(false)
+  if (!cbu) return <p className="text-[12px] text-amber-600">Sin CBU/Alias cargado en su perfil</p>
+  return (
+    <div className="flex items-center justify-between gap-2 bg-gray-50 rounded-xl px-3 py-2">
+      <div className="min-w-0">
+        <p className="text-[10px] text-gray-400 uppercase tracking-wide">CBU/Alias</p>
+        <p className="text-[13px] font-mono font-semibold text-[var(--text)] break-all">{cbu}</p>
+      </div>
+      <button type="button" onClick={() => { navigator.clipboard?.writeText(cbu).then(() => { setCopiado(true); setTimeout(() => setCopiado(false), 2000) }).catch(() => {}) }}
+        className="shrink-0 h-8 px-3 rounded-lg border border-gray-200 bg-white text-[12px] font-semibold text-[var(--primary)] cursor-pointer">
+        {copiado ? 'Copiado' : 'Copiar'}
+      </button>
+    </div>
+  )
 }
 
 type Config = {
@@ -344,6 +363,7 @@ export default function AdelantosClient({ user }: { user: SessionUser }) {
           <div className="bg-gray-50 rounded-xl px-4 py-3">
             <p className="text-[14px] font-semibold text-[var(--text)]">{actionAdelanto.empleado_nombre}</p>
             <p className="text-[18px] font-bold text-[var(--primary)]">{fmtMonto(actionAdelanto.monto)}</p>
+            {actionType === 'approve' && <div className="mt-2"><CbuAdelanto cbu={actionAdelanto.cbu_alias} /></div>}
             {actionAdelanto.comentario_empleado && (
               <p className="text-[12px] text-gray-500 mt-1">"{actionAdelanto.comentario_empleado}"</p>
             )}
@@ -566,6 +586,8 @@ export default function AdelantosClient({ user }: { user: SessionUser }) {
                     </button>
                   </div>
                 </div>
+
+                <CbuAdelanto cbu={a.cbu_alias} />
 
                 {a.comentario_empleado && (
                   <p className="text-[13px] text-gray-600 bg-gray-50 rounded-xl px-3 py-2 leading-relaxed">

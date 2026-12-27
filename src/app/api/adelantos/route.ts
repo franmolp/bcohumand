@@ -55,6 +55,13 @@ export async function GET(req: NextRequest) {
 
   const { data, error } = await query.order('created_at', { ascending: false })
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  // Admin: se suma el CBU/Alias del perfil de cada persona, para saber a qué cuenta mandar el adelanto
+  if (isAdmin && data?.length) {
+    const ids = [...new Set(data.map(a => a.usuario_id).filter(Boolean))]
+    const { data: us } = await supabaseAdmin.from('usuarios').select('id, cbu_alias').in('id', ids)
+    const cbu = new Map((us ?? []).map((u: { id: string; cbu_alias: string | null }) => [u.id, u.cbu_alias]))
+    return NextResponse.json(data.map(a => ({ ...a, cbu_alias: cbu.get(a.usuario_id) ?? null })))
+  }
   return NextResponse.json(data ?? [])
 }
 
@@ -197,9 +204,11 @@ export async function POST(req: NextRequest) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   const adminIds = await getAdminIds()
+  const { data: perfil } = await supabaseAdmin.from('usuarios').select('cbu_alias').eq('id', session.id).maybeSingle()
+  const cbu = (perfil as { cbu_alias?: string | null } | null)?.cbu_alias
   await crearNotificaciones(adminIds, {
     titulo: `Adelanto solicitado — ${session.nombre}`,
-    mensaje: `$${monto.toLocaleString('es-AR')}${body.comentario_empleado ? ` · ${body.comentario_empleado}` : ''}`,
+    mensaje: `$${monto.toLocaleString('es-AR')} · ${cbu ? `CBU/Alias: ${cbu}` : 'Sin CBU/Alias cargado'}${body.comentario_empleado ? ` · ${body.comentario_empleado}` : ''}`,
     tipo: 'adelanto_solicitado',
   })
 
